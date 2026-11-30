@@ -1,6 +1,6 @@
 // Version
-// version = "1.2.0"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-11-26"
+// version = "1.6.0"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-11-30"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -9,9 +9,14 @@
 //                   (t Termin, n Nicht erreicht, m Makros, ? Uebersicht)
 //   ftFilterChips - Filter-Chips ueber der Ticketliste (nutzen die Daten der
 //                   Wartezeit-Anzeige aus content-termin.js)
+//   ftRoulette    - Ticket-Roulette in der Ticketliste: lost ein Ticket ohne
+//                   Bearbeiter aus (Animation, Konfetti, Ergebniskarte)
 //   ftTeilen      - Knopf "Teilen" im Ticket (Toolbar) und im Projekt-Dialog
 //                   (neben "Speichern"): Link kopieren, Link mit Titel
 //                   kopieren, per E-Mail senden
+//   ftDu          - Merkknopf "Du"/"Sie" neben dem Ansprechpartner im Ticket
+//                   (Liste klDuListe aus content-vorlagen.js; die Anrede im
+//                   Mail-Fenster nutzt sie)
 // Ausserdem beantwortet es die Popup-Anfrage "ticketKontext" (Kunde und
 // Ticketnummer der offenen Ticketansicht).
 //
@@ -33,6 +38,13 @@
         ftTastatur: false,
         ftFilterChips: true,
         ftTeilen: true,
+        ftRoulette: true,
+        ftDu: true,
+        // nur zum Mitbekommen von Aenderungen (Knopf neu zeichnen)
+        duKontakte: [],
+        // Topf: nur Tickets ohne Bearbeiter (Standard, Vorgabe Felix 2026-11-30);
+        // ausgeschaltet = alle Tickets, die in der Liste stehen
+        ftRouletteNurFrei: true,
         // Ticketlink-Vorlage (%TICKETNR%) - kommt per Settings-Import
         linkTemplate: ""
     };
@@ -331,6 +343,572 @@
         }
     }
 
+    // ---------------------------------------------------------- per Du
+    // Merkknopf neben dem Ansprechpartner des Tickets. Verifiziert am
+    // 2026-11-30: <div>Ansprechpartner:</div><div><div><span><input value=
+    // "Müller, Armin">…</span><button>Melden</button></div></div>. Gesucht wird
+    // ueber den Beschriftungstext, nicht ueber die css-Hash-Klassen.
+    function duFeld() {
+        for (const d of klTicketRoot().querySelectorAll("div")) {
+            if (d.childElementCount !== 0 || !/^ansprechpartner:?$/i.test((d.textContent || "").trim())) {
+                continue;
+            }
+            const box = d.nextElementSibling;
+            const input = box ? box.querySelector("input[type=text]") : null;
+            if (input && isVisible(input)) {
+                const span = input.closest("span");
+                return { input: input, host: (span && span.parentElement) || box };
+            }
+        }
+        return null;
+    }
+
+    function ensureDu() {
+        const feld = (aktiv("ftDu") && typeof klDuIst === "function") ? duFeld() : null;
+        for (const b of document.querySelectorAll(".__klt_du_btn")) {
+            if (!feld || b.parentElement !== feld.host) {
+                b.remove();
+            }
+        }
+        if (!feld) {
+            return;
+        }
+        const roh = (feld.input.value || feld.input.getAttribute("value") || "").trim();
+        const kunde = klDuKunde();
+        const d = klDuNorm(roh);
+        let btn = feld.host.querySelector(".__klt_du_btn");
+        if (!d.key) {
+            // kein Ansprechpartner oder nur ein Namensteil: nichts zu merken
+            if (btn) {
+                btn.remove();
+            }
+            return;
+        }
+        if (!btn) {
+            btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "__klt_du_btn";
+            btn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                klDuSetze(btn.dataset.roh, btn.dataset.kunde, btn.dataset.du !== "1", schedule);
+            });
+            feld.host.appendChild(btn);
+        }
+        const du = klDuIst(roh, kunde);
+        const stand = roh + "|" + kunde + "|" + (du ? "1" : "0");
+        // nur bei Aenderung schreiben (Observer-Schleife!)
+        if (btn.dataset.stand !== stand) {
+            btn.dataset.stand = stand;
+            btn.dataset.roh = roh;
+            btn.dataset.kunde = kunde;
+            btn.dataset.du = du ? "1" : "0";
+            btn.classList.toggle("an", du);
+            btn.textContent = du ? "Du" : "Sie";
+            btn.title = du
+                ? "Mit " + d.name + " bist du per Du – die Anrede im Mail-Fenster wird „Hallo " + d.vorname + ",“. Klick: wieder auf Sie stellen."
+                : "Klick: merken, dass du mit " + d.name + " per Du bist (nur in diesem Browser gespeichert).";
+        }
+    }
+
+    // ---------------------------------------------------------- Ticket-Roulette
+    // Wer nicht weiss, welches Ticket er nehmen soll: Das Roulette lost eines
+    // der Tickets OHNE Bearbeiter aus der ganzen Liste aus (ftRouletteNurFrei
+    // aus = alle Tickets der Liste). Es weist nichts zu und
+    // speichert nichts - es markiert nur eine Zeile und bietet "Oeffnen" an.
+    // Spalten ueber die Header-IDs des Grids (geprueft 2026-11-30):
+    // _assignees (unbesetzt = Text "Keine Bearbeiter"), _id, _customer, _subject.
+
+    const ROUL_SPRUECHE = [
+        "Rien ne va plus.",
+        "Das Schicksal hat gesprochen.",
+        "Keine Ausreden mehr.",
+        "Dieses Ticket hat auf dich gewartet.",
+        "Glückwunsch. Oder Beileid.",
+        "Die Kugel ist gefallen.",
+        "Einer muss es ja machen.",
+        "Das Los ist unbestechlich.",
+        "Frisch gezogen, nur für dich.",
+        "Heute ist dein Glückstag. Vielleicht."
+    ];
+    let roulLaeuft = false;
+
+    function gridSpalte(grid, suffix) {
+        const hdr = Array.from(grid.querySelectorAll(".xhdr table.hdr tr")).find((r) => r.querySelector("td"));
+        if (!hdr) {
+            return -1;
+        }
+        return Array.from(hdr.children).findIndex((td) => !!td.querySelector("[id$='_" + suffix + "']"));
+    }
+
+    // Alle Ticketzeilen der Liste (nicht weggefilterte); mit ftRouletteNurFrei
+    // nur die ohne Bearbeiter
+    function roulKandidaten(grid) {
+        const iB = gridSpalte(grid, "assignees");
+        const iId = gridSpalte(grid, "id");
+        // gueltige Ticketzeile = Nummer in der ID-Spalte (frisch nachgeladene
+        // Zeilen tragen die Wartezeit-Anzeige noch nicht)
+        const rows = gridRows(grid).filter((tr) => iId >= 0
+            ? /\d{4,10}\s*$/.test(((tr.children[iId] || {}).textContent || "").trim())
+            : !!tr.querySelector(".__tt_list_age"));
+        if (settings.ftRouletteNurFrei === false) {
+            return { rows: rows, spalteFehlt: false, alle: true, geladen: rows.length };
+        }
+        if (iB < 0) {
+            return { rows: rows, spalteFehlt: true, geladen: rows.length };
+        }
+        return {
+            rows: rows.filter((tr) => tr.children[iB] && /keine bearbeiter/i.test(tr.children[iB].textContent || "")),
+            spalteFehlt: false,
+            geladen: rows.length
+        };
+    }
+
+    function roulZeilenDaten(grid, tr) {
+        const zelle = (suffix) => {
+            const i = gridSpalte(grid, suffix);
+            return (i >= 0 && tr.children[i]) ? tr.children[i] : null;
+        };
+        const idZelle = zelle("id");
+        const kdZelle = zelle("customer");
+        const bzZelle = zelle("subject");
+        const nr = idZelle ? (/(\d{4,10})\s*$/.exec((idZelle.textContent || "").trim()) || [])[1] || "" : "";
+        const age = tr.querySelector(".__tt_list_age");
+        const bbZelle = zelle("assignees");
+        const bearbeiter = bbZelle ? (bbZelle.textContent || "").replace(/\s+/g, " ").trim() : "";
+        return {
+            bearbeiter: /keine bearbeiter/i.test(bearbeiter) ? "" : bearbeiter,
+            nr: nr,
+            kunde: kdZelle ? ((kdZelle.firstElementChild || kdZelle).textContent || "").trim() : "",
+            bezeichnung: bzZelle ? (bzZelle.textContent || "").trim() : "",
+            wartezeit: age ? (age.title || "") : ""
+        };
+    }
+
+    function roulMarkiere(grid, tr, sieger) {
+        grid.querySelectorAll("tr.__klt_roul, tr.__klt_roul_win").forEach((r) => {
+            r.classList.remove("__klt_roul", "__klt_roul_win");
+        });
+        if (tr) {
+            tr.classList.add(sieger ? "__klt_roul_win" : "__klt_roul");
+        }
+    }
+
+    function roulBuehneAb() {
+        document.querySelectorAll(".__klt_roul_spot").forEach((s) => s.remove());
+        document.querySelectorAll(".gridbox.__klt_roul_an").forEach((g) => g.classList.remove("__klt_roul_an"));
+        document.querySelectorAll("tr.__klt_roul_kand, tr.__klt_roul_spur, tr[style*='--klt-rc']").forEach((r) => {
+            r.classList.remove("__klt_roul_kand", "__klt_roul_spur");
+            r.style.removeProperty("--klt-rc");
+        });
+    }
+
+    function schliesseRoulette() {
+        const p = document.getElementById("__klt_roul");
+        if (!roulLaeuft) {
+            roulBuehneAb();
+        }
+        document.querySelectorAll("tr.__klt_roul, tr.__klt_roul_win").forEach((r) => {
+            r.classList.remove("__klt_roul", "__klt_roul_win");
+        });
+        if (p) {
+            p.remove();
+            return true;
+        }
+        return false;
+    }
+
+    function warte(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    // Die Animation in drei Akten - bunt und ueber die GANZE Liste:
+    //  1. Kessel: Die Liste dreht einmal komplett durch (bis ganz unten und
+    //     zurueck). Dabei rendert das Ticketsystem alle Zeilen nach - erst
+    //     danach steht fest, welche Tickets im Topf sind (geprueft 2026-11-30:
+    //     52 -> 64 Zeilen nach einem Durchlauf). Unterwegs blitzen Zeilen
+    //     in wechselnden Farben auf.
+    //  2. Anfahrt: Die Liste faehrt zum (jetzt gelosten) Gewinner.
+    //  3. Kugel: Ein bunter Lichtbalken springt kreuz und quer durch die
+    //     sichtbaren Kandidaten, pendelt dann um den Gewinner aus - mal
+    //     darueber, mal darunter, immer knapper - und rastet ein.
+    const ROUL_FARBEN = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#00acc1", "#1e88e5", "#8e24aa", "#d81b60"];
+
+    function roulBlitz(tr, farbe) {
+        tr.style.setProperty("--klt-rc", farbe);
+        tr.classList.remove("__klt_roul_spur");
+        void tr.offsetWidth; // Neustart der Animation erzwingen
+        tr.classList.add("__klt_roul_spur");
+    }
+
+    // Liste weich an eine Position fahren; unterwegs blitzen sichtbare Zeilen
+    function roulFahre(grid, box, ziel, ms, blitzen) {
+        return new Promise((resolve) => {
+            const start = box.scrollTop;
+            const weg = ziel - start;
+            const t0 = performance.now();
+            let letzterBlitz = 0;
+            let farbe = Math.floor(Math.random() * ROUL_FARBEN.length);
+            const schritt = (jetzt) => {
+                const t = Math.min(1, (jetzt - t0) / Math.max(1, ms));
+                const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+                box.scrollTop = start + weg * e;
+                if (blitzen && jetzt - letzterBlitz > 55) {
+                    letzterBlitz = jetzt;
+                    const bb = box.getBoundingClientRect();
+                    const sichtbar = gridRows(grid).filter((tr) => {
+                        const r = tr.getBoundingClientRect();
+                        return r.bottom > bb.top && r.top < bb.bottom;
+                    });
+                    if (sichtbar.length > 0) {
+                        roulBlitz(sichtbar[Math.floor(Math.random() * sichtbar.length)], ROUL_FARBEN[farbe++ % ROUL_FARBEN.length]);
+                    }
+                }
+                if (t < 1) {
+                    requestAnimationFrame(schritt);
+                } else {
+                    resolve();
+                }
+            };
+            requestAnimationFrame(schritt);
+        });
+    }
+
+    // Akt 1: einmal ganz durch (laedt alle Zeilen); ohne Animation in Spruengen
+    async function roulLadeAlle(grid, box, ruhig) {
+        const max = box.scrollHeight - box.clientHeight;
+        if (max <= 4) {
+            return;
+        }
+        const seiten = max / Math.max(1, box.clientHeight);
+        if (ruhig) {
+            const merk = box.scrollTop;
+            for (let y = 0; y <= max; y += Math.round(box.clientHeight * 0.8)) {
+                box.scrollTop = y;
+                await warte(40);
+            }
+            box.scrollTop = max;
+            await warte(80);
+            box.scrollTop = merk;
+            return;
+        }
+        // Seitenweise mit kurzem Halt: Das Grid rendert neue Zeilen erst, wenn
+        // die Liste kurz steht. Eine Durchfahrt in einem Zug liess Zeilen aus
+        // (Test 2026-11-30: 41 statt aller Tickets im Topf). Sehr lange Listen:
+        // nach 12 Seiten ist Schluss, im Topf ist dann, was geladen wurde.
+        // An jedem Halt warten, bis keine Zeilen mehr dazukommen: das Grid
+        // laedt verzoegert nach (Test: 50 von 62 Tickets bei festem Halt von
+        // 130 ms). Hoechstens 900 ms je Halt.
+        const zeilenZahl = () => grid.querySelectorAll(".objbox table.obj tbody tr").length;
+        const warteStabil = async () => {
+            await warte(140);
+            let zahl = zeilenZahl();
+            let ruhe = 0;
+            for (let i = 0; i < 12 && ruhe < 2; i++) {
+                await warte(65);
+                const neu = zeilenZahl();
+                ruhe = (neu === zahl) ? ruhe + 1 : 0;
+                zahl = neu;
+            }
+        };
+        const schrittweite = Math.max(60, Math.round(box.clientHeight * 0.7));
+        let y = 0;
+        let seite = 0;
+        while (y < max && seite < 12) {
+            y = Math.min(max, y + schrittweite);
+            seite++;
+            await roulFahre(grid, box, y, 230, true);
+            await warteStabil();
+        }
+        await roulFahre(grid, box, 0, Math.max(450, Math.min(1200, seiten * 320)), true);
+    }
+
+    // Akt 3: der Lichtbalken
+    async function roulKugel(grid, box, kandidaten, sieger) {
+        const br = box.getBoundingClientRect();
+        const buehne = kandidaten.filter((tr) => {
+            const r = tr.getBoundingClientRect();
+            return r.top >= br.top - 1 && r.bottom <= br.bottom + 1;
+        });
+        const n = buehne.length;
+        const ziel = buehne.indexOf(sieger);
+        if (ziel === -1 || n < 2) {
+            return;
+        }
+        const spot = document.createElement("div");
+        spot.className = "__klt_roul_spot";
+        let farbe = Math.floor(Math.random() * ROUL_FARBEN.length);
+        const setze = (tr, ms, einrasten) => {
+            const r = tr.getBoundingClientRect();
+            const bb = box.getBoundingClientRect();
+            spot.style.setProperty("--klt-rc", ROUL_FARBEN[farbe % ROUL_FARBEN.length]);
+            spot.style.width = Math.max(40, box.clientWidth - 4) + "px";
+            spot.style.height = Math.max(8, r.height - 2) + "px";
+            spot.style.transition = "transform " + Math.round(ms) + "ms " +
+                (einrasten ? "cubic-bezier(.2,.85,.3,1.3)" : "cubic-bezier(.3,.1,.3,1)") +
+                ", opacity 160ms ease, border-color 120ms linear";
+            spot.style.transform = "translate(" + Math.round(bb.left + 2) + "px," + Math.round(r.top + 1) + "px)";
+        };
+        // Sprungfolge: erst kreuz und quer, dann um den Gewinner auspendeln
+        const folge = [];
+        let pos = Math.floor(Math.random() * n);
+        const wild = 6 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < wild; i++) {
+            let neu = Math.floor(Math.random() * n);
+            if (neu === pos) {
+                neu = (neu + 1 + Math.floor(Math.random() * (n - 1))) % n;
+            }
+            pos = neu;
+            folge.push({ i: pos, ms: 70 + i * 8 });
+        }
+        let seite = Math.random() < 0.5 ? 1 : -1;
+        const weiten = [5, 4, 3, 2, 2, 1, 1];
+        weiten.forEach((w, k) => {
+            let neu = ziel + seite * w;
+            if (neu < 0 || neu > n - 1) {
+                neu = ziel - seite * w; // am Rand: zur anderen Seite ausweichen
+            }
+            neu = Math.max(0, Math.min(n - 1, neu));
+            if (neu === pos && n > 2) {
+                neu = Math.max(0, Math.min(n - 1, neu + (neu < n - 1 ? 1 : -1)));
+            }
+            pos = neu;
+            folge.push({ i: pos, ms: 120 + Math.pow((k + 1) / weiten.length, 1.7) * 340 });
+            seite = -seite;
+        });
+        folge.push({ i: ziel, ms: 540, fest: true });
+        try {
+            grid.classList.add("__klt_roul_an");
+            kandidaten.forEach((tr) => tr.classList.add("__klt_roul_kand"));
+            let vorher = buehne[folge[0].i];
+            setze(vorher, 0, false);
+            document.documentElement.appendChild(spot);
+            await warte(30);
+            spot.classList.add("an");
+            await warte(140);
+            for (let k = 1; k < folge.length; k++) {
+                const tr = buehne[folge[k].i];
+                if (!tr.isConnected || !spot.isConnected) {
+                    return;
+                }
+                roulBlitz(vorher, ROUL_FARBEN[farbe % ROUL_FARBEN.length]);
+                farbe++;
+                setze(tr, folge[k].ms * 0.85, folge[k].fest === true);
+                vorher = tr;
+                await warte(folge[k].ms);
+            }
+            // einrasten: Regenbogen-Ring, dann loest sich der Balken
+            spot.classList.add("fest");
+            await warte(520);
+            spot.classList.add("weg");
+            await warte(240);
+        } finally {
+            roulBuehneAb();
+        }
+    }
+
+    // Konfetti aus der Gewinnerzeile (Web Animations API, raeumt sich selbst weg)
+    function roulKonfetti(tr) {
+        const r = tr.getBoundingClientRect();
+        const farben = ROUL_FARBEN;
+        const x0 = r.left + Math.min(r.width, 600) / 2;
+        const y0 = r.top + r.height / 2;
+        for (let i = 0; i < 44; i++) {
+            const teil = document.createElement("div");
+            teil.className = "__klt_konfetti";
+            teil.style.left = x0 + "px";
+            teil.style.top = y0 + "px";
+            teil.style.background = farben[i % farben.length];
+            if (i % 3 === 0) {
+                teil.style.borderRadius = "50%";
+            }
+            document.documentElement.appendChild(teil);
+            const winkel = Math.random() * Math.PI * 2;
+            const weite = 90 + Math.random() * 260;
+            const dx = Math.cos(winkel) * weite;
+            const dy = Math.sin(winkel) * weite - 120;
+            const anim = teil.animate([
+                { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+                { transform: "translate(" + dx + "px," + dy + "px) rotate(" + (Math.random() * 720 - 360) + "deg)", opacity: 1, offset: 0.6 },
+                { transform: "translate(" + (dx * 1.15) + "px," + (dy + 260) + "px) rotate(" + (Math.random() * 1080 - 540) + "deg)", opacity: 0 }
+            ], { duration: 1300 + Math.random() * 700, easing: "cubic-bezier(.15,.7,.3,1)" });
+            anim.onfinish = () => teil.remove();
+            setTimeout(() => teil.remove(), 2600);
+        }
+    }
+
+    // "(62 Datensaetze)" aus der Filterleiste ueber dem Grid; 0 = unbekannt
+    function roulDatensaetze(grid) {
+        const rsGrid = grid.closest("rs-grid");
+        const leiste = rsGrid ? rsGrid.previousElementSibling : null;
+        const m = leiste ? /\((\d+)\s+Datens/.exec(leiste.textContent || "") : null;
+        return m ? Number(m[1]) : 0;
+    }
+
+    function zeigeRoulErgebnis(grid, tr, anzahl, spalteFehlt, btn, geladen) {
+        const alt = document.getElementById("__klt_roul");
+        if (alt) {
+            alt.remove();
+        }
+        const panel = document.createElement("div");
+        panel.id = "__klt_roul";
+        panel.className = "klt-panel klt-scope";
+        const head = document.createElement("div");
+        head.className = "klt-head";
+        klIconText(head, "dices", " Ticket-Roulette", 16);
+        panel.appendChild(head);
+        const body = document.createElement("div");
+        body.className = "klt-roul-body";
+        const zeile = (cls, text) => {
+            const d = document.createElement("div");
+            d.className = cls;
+            d.textContent = text;
+            body.appendChild(d);
+            return d;
+        };
+        const bar = document.createElement("div");
+        bar.className = "klt-roul-bar";
+        const knopf = (text, primaer, aktion) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            if (primaer) {
+                b.className = "klt-primary";
+            }
+            b.textContent = text;
+            b.addEventListener("click", aktion);
+            bar.appendChild(b);
+            return b;
+        };
+        if (!tr) {
+            zeile("klt-roul-spruch", "Der Topf ist leer.");
+            zeile("klt-roul-text", settings.ftRouletteNurFrei === false
+                ? "Die Liste ist leer. Feierabend? Oder der Filter ist zu streng."
+                : "In der Liste gibt es kein Ticket ohne Bearbeiter. Feierabend? Oder der Filter ist zu streng.");
+            knopf("Schließen", true, () => schliesseRoulette());
+        } else {
+            const d = roulZeilenDaten(grid, tr);
+            zeile("klt-roul-spruch", ROUL_SPRUECHE[Math.floor(Math.random() * ROUL_SPRUECHE.length)]);
+            zeile("klt-roul-nr", d.nr ? "#" + d.nr : "Ticket");
+            if (d.kunde) {
+                zeile("klt-roul-kunde", d.kunde);
+            }
+            if (d.bezeichnung) {
+                zeile("klt-roul-text", d.bezeichnung);
+            }
+            if (d.bearbeiter) {
+                zeile("klt-roul-info", "Bearbeiter: " + d.bearbeiter);
+            }
+            if (d.wartezeit) {
+                zeile("klt-roul-info", d.wartezeit);
+            }
+            zeile("klt-roul-info", anzahl + (anzahl === 1 ? " Ticket" : " Tickets") + " im Topf" +
+                (settings.ftRouletteNurFrei === false ? " (alle Tickets der Liste)"
+                    : (spalteFehlt ? " (Spalte „Bearbeiter“ ist ausgeblendet – alle Zeilen)" : " ohne Bearbeiter")));
+            // Das Ticketsystem laedt lange Listen blockweise und manchmal nicht
+            // bis zum Ende (geprueft 2026-11-30: 50 von 62, auch bei Scrollen
+            // von Hand) - dann offen sagen, dass nicht alles im Topf sein konnte
+            const gesamt = roulDatensaetze(grid);
+            if (gesamt > 0 && geladen > 0 && geladen < gesamt) {
+                zeile("klt-roul-info", "Hinweis: Die Liste hat erst " + geladen + " von " + gesamt + " Tickets geladen.");
+            }
+            knopf("Schließen", false, () => schliesseRoulette());
+            if (anzahl > 1) {
+                knopf("Nochmal drehen", false, () => {
+                    schliesseRoulette();
+                    dreheRoulette(btn);
+                });
+            }
+            knopf("Ticket öffnen", true, () => {
+                schliesseRoulette();
+                if (tr.isConnected) {
+                    maus(tr.children[Math.min(5, tr.children.length - 1)], "dblclick");
+                }
+            });
+        }
+        body.appendChild(bar);
+        panel.appendChild(body);
+        document.documentElement.appendChild(panel);
+        // Karte an die Gewinnerzeile haengen (darunter, sonst darueber), damit
+        // die Zeile sichtbar bleibt; passt beides nicht, bleibt sie mittig
+        if (tr && tr.isConnected && grid) {
+            const r = tr.getBoundingClientRect();
+            const g = grid.getBoundingClientRect();
+            const h = panel.offsetHeight;
+            let top = null;
+            if (r.bottom + 14 + h < window.innerHeight - 8) {
+                top = r.bottom + 14;
+            } else if (r.top - 14 - h > 8) {
+                top = r.top - 14 - h;
+            }
+            if (top !== null) {
+                panel.classList.add("an-zeile");
+                panel.style.top = Math.round(top) + "px";
+                panel.style.left = Math.round(g.left + Math.min(g.width, window.innerWidth - g.left) / 2) + "px";
+            }
+        }
+    }
+
+    async function dreheRoulette(btn) {
+        if (roulLaeuft) {
+            return;
+        }
+        const grid = ticketGrid();
+        const box = grid ? grid.querySelector(".objbox") : null;
+        if (!grid || !box) {
+            return;
+        }
+        schliesseRoulette();
+        roulLaeuft = true;
+        if (btn) {
+            btn.classList.add("dreht");
+        }
+        try {
+            const ruhig = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            // Akt 1: ganze Liste durchdrehen - danach sind alle Zeilen da
+            await roulLadeAlle(grid, box, ruhig);
+            const k = roulKandidaten(grid);
+            if (k.rows.length === 0) {
+                roulBuehneAb();
+                zeigeRoulErgebnis(grid, null, 0, k.spalteFehlt, btn, k.geladen);
+                return;
+            }
+            const sieger = k.rows[Math.floor(Math.random() * k.rows.length)];
+            // Akt 2: zum Gewinner fahren (mittig, soweit die Liste es zulaesst)
+            const br = box.getBoundingClientRect();
+            const sr = sieger.getBoundingClientRect();
+            const ziel = Math.max(0, Math.min(box.scrollHeight - box.clientHeight,
+                box.scrollTop + (sr.top - br.top) - (box.clientHeight - sr.height) / 2));
+            if (ruhig) {
+                box.scrollTop = ziel;
+            } else {
+                await roulFahre(grid, box, ziel, 750, true);
+                await warte(80);
+                // Akt 3: der Lichtbalken
+                if (k.rows.length > 1) {
+                    await roulKugel(grid, box, k.rows, sieger);
+                }
+            }
+            if (!sieger.isConnected) {
+                // Liste wurde waehrend des Drehens neu aufgebaut
+                roulMarkiere(grid, null, false);
+                return;
+            }
+            roulMarkiere(grid, sieger, true);
+            if (!ruhig) {
+                roulKonfetti(sieger);
+            }
+            zeigeRoulErgebnis(grid, sieger, k.rows.length, k.spalteFehlt, btn, k.geladen);
+        } catch (err) {
+            console.warn("klToolbox: Ticket-Roulette fehlgeschlagen:", err);
+        } finally {
+            roulBuehneAb();
+            roulLaeuft = false;
+            if (btn) {
+                btn.classList.remove("dreht");
+            }
+        }
+    }
+
     // ---------------------------------------------------------- Filter-Chips
 
     // Jeder Chip prueft die Daten der Wartezeit-Anzeige einer Zeile:
@@ -345,11 +923,17 @@
 
     function ensureChips() {
         const alt = document.querySelector(".__klt_chips");
-        const grid = aktiv("ftFilterChips") ? ticketGrid() : null;
+        const mitChips = aktiv("ftFilterChips");
+        const mitRoulette = aktiv("ftRoulette");
+        const grid = (mitChips || mitRoulette) ? ticketGrid() : null;
+        if (!mitChips && chipAktiv) {
+            chipAktiv = "";
+        }
         if (!grid) {
             if (alt) {
                 alt.remove();
             }
+            schliesseRoulette();
             if (chipAktiv || document.querySelector("tr.__klt_hidden")) {
                 document.querySelectorAll("tr.__klt_hidden").forEach((tr) => tr.classList.remove("__klt_hidden"));
             }
@@ -368,7 +952,8 @@
             return;
         }
         let leiste = alt;
-        if (!leiste || leiste.parentElement !== host) {
+        const cfg = (mitChips ? "c" : "") + (mitRoulette ? "r" : "");
+        if (!leiste || leiste.parentElement !== host || leiste.dataset.cfg !== cfg) {
             if (leiste) {
                 leiste.remove();
             }
@@ -377,12 +962,13 @@
             }
             leiste = document.createElement("div");
             leiste.className = "__klt_chips";
-            const icon = klIcon("filter", 14);
+            leiste.dataset.cfg = cfg;
+            const icon = mitChips ? klIcon("filter", 14) : null;
             if (icon) {
                 icon.setAttribute("class", "klt-ico");
                 leiste.appendChild(icon);
             }
-            for (const chip of CHIPS) {
+            for (const chip of (mitChips ? CHIPS : [])) {
                 const b = document.createElement("button");
                 b.type = "button";
                 b.dataset.chip = chip.id;
@@ -397,6 +983,24 @@
             const info = document.createElement("span");
             info.className = "klt-chips-info";
             leiste.appendChild(info);
+            // Roulette: ganz rechts, nur das Symbol (Vorgabe Felix 2026-11-30);
+            // die Erklaerung steht im Tooltip
+            if (mitRoulette) {
+                const rb = document.createElement("button");
+                rb.type = "button";
+                rb.className = "klt-roul-btn";
+                rb.title = "Ticket-Roulette: lost eines der Tickets ohne Bearbeiter aus dieser Liste aus (weist nichts zu)";
+                rb.setAttribute("aria-label", "Ticket-Roulette");
+                const wuerfel = klIcon("dices", 15);
+                if (wuerfel) {
+                    wuerfel.setAttribute("class", "klt-ico");
+                    rb.appendChild(wuerfel);
+                } else {
+                    rb.textContent = "Roulette";
+                }
+                rb.addEventListener("click", () => dreheRoulette(rb));
+                leiste.appendChild(rb);
+            }
             host.appendChild(leiste);
             pruefePlatz();
         }
@@ -479,6 +1083,7 @@
         ["j", "Ticketliste: nächste Zeile"],
         ["k", "Ticketliste: vorige Zeile"],
         ["Enter", "Ticketliste: markiertes Ticket öffnen"],
+        ["r", "Ticketliste: Ticket-Roulette drehen"],
         ["t", "Ticket: Termin"],
         ["n", "Ticket: Nicht erreicht (legt den Eintrag an)"],
         ["m", "Ticket: Makros"],
@@ -573,7 +1178,7 @@
     function onKey(e) {
         // Esc schliesst zuerst das Teilen-Menue (ohne dass das Ticketsystem
         // seine "Aenderungen verwerfen?"-Rueckfrage zeigt)
-        if (e.key === "Escape" && schliesseTeilen()) {
+        if (e.key === "Escape" && (schliesseTeilen() || schliesseRoulette())) {
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -619,6 +1224,9 @@
                     erledigt = true;
                 } else if (e.key === "Enter") {
                     erledigt = oeffneCursor(grid);
+                } else if (e.key === "r" && aktiv("ftRoulette")) {
+                    dreheRoulette(document.querySelector(".__klt_chips .klt-roul-btn"));
+                    erledigt = true;
                 }
             }
         }
@@ -642,6 +1250,11 @@
             ensureTeilen();
         } catch (err) {
             console.warn("klToolbox: Teilen-Knopf fehlgeschlagen:", err);
+        }
+        try {
+            ensureDu();
+        } catch (err) {
+            console.warn("klToolbox: Du-Knopf fehlgeschlagen:", err);
         }
     }
     function schedule() {

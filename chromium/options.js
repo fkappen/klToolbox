@@ -1,6 +1,6 @@
 // Version
-// version = "2.8.0"
-// datum   = "2026-11-11"
+// version = "2.9.0"
+// datum   = "2026-11-30"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -83,7 +83,10 @@ const FT_DEFAULTS = {
     // Aktionen aus), Filter-Chips an
     ftTastatur: false,
     ftFilterChips: true,
-    ftTeilen: true
+    ftTeilen: true,
+    ftRoulette: true,
+    ftRouletteNurFrei: true,
+    ftDu: true
 };
 
 // Wartezeit-Ampel: vier Stufen (gruen -> gelb -> rot -> lila). Schwellwerte
@@ -199,6 +202,78 @@ function saveM365() {
         flashStatus("statusM365");
         renderM365State();
         renderKolListe(false);
+    });
+}
+
+// Uebersicht der "per Du"-Merkliste (duKontakte; gepflegt ueber den Knopf
+// neben dem Ansprechpartner im Ticket). Hier nur ansehen und entfernen.
+// Eintrag: { k: "armin mueller", name: "Armin Müller", kunde: "12345", seit: "2026-11-30" }
+function renderDuListe() {
+    const box = document.getElementById("duListe");
+    if (!box) {
+        return;
+    }
+    chrome.storage.local.get({ duKontakte: [] }, (s) => {
+        const liste = (Array.isArray(s.duKontakte) ? s.duKontakte : [])
+            .filter((e) => e && typeof e.k === "string" && e.k);
+        box.textContent = "";
+        if (liste.length === 0) {
+            box.textContent = "Noch niemand gemerkt. Im Ticket neben dem Ansprechpartner auf „Sie“ klicken, um jemanden als per Du zu merken.";
+            return;
+        }
+        liste.sort((a, b) => String(a.name || a.k).localeCompare(String(b.name || b.k), "de"));
+        const table = document.createElement("table");
+        table.style.cssText = "border-collapse:collapse; width:100%;";
+        const kopf = document.createElement("tr");
+        for (const t of ["Name", "Kundennr.", "Gemerkt am", ""]) {
+            const th = document.createElement("th");
+            th.style.cssText = "text-align:left; padding:2px 6px; font-weight:600;";
+            th.textContent = t;
+            kopf.appendChild(th);
+        }
+        table.appendChild(kopf);
+        for (const e of liste) {
+            const tr = document.createElement("tr");
+            const zelle = (text) => {
+                const td = document.createElement("td");
+                td.style.cssText = "padding:2px 6px;";
+                td.textContent = text;
+                tr.appendChild(td);
+                return td;
+            };
+            zelle(e.name || e.k);
+            zelle(e.kunde || "–");
+            let seit = "–";
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(e.seit || ""));
+            if (m) {
+                seit = m[3] + "." + m[2] + "." + m[1];
+            }
+            zelle(seit);
+            const tdBtn = zelle("");
+            tdBtn.style.cssText = "padding:2px 6px; width:1%; white-space:nowrap;";
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = "Entfernen";
+            btn.title = "Wieder auf Sie stellen: " + (e.name || e.k);
+            btn.addEventListener("click", () => {
+                // frisch lesen: die Liste kann sich im Ticket inzwischen geaendert haben
+                chrome.storage.local.get({ duKontakte: [] }, (s2) => {
+                    const rest = (Array.isArray(s2.duKontakte) ? s2.duKontakte : [])
+                        .filter((x) => !(x && x.k === e.k && String(x.kunde || "") === String(e.kunde || "")));
+                    chrome.storage.local.set({ duKontakte: rest }, () => {
+                        flashStatus("statusDu");
+                        renderDuListe();
+                    });
+                });
+            });
+            tdBtn.appendChild(btn);
+            table.appendChild(tr);
+        }
+        box.appendChild(table);
+        const stand = document.createElement("div");
+        stand.style.cssText = "margin-top:6px; color:#6b7880;";
+        stand.textContent = liste.length + (liste.length === 1 ? " Kontakt" : " Kontakte");
+        box.appendChild(stand);
     });
 }
 
@@ -1471,6 +1546,7 @@ function exportAllSettings() {
         delete items.m365LetzterFehler;   // Diagnose der eigenen Anmeldung
         delete items.faviconMerk;         // Zwischenstand der Kachel-Symbole dieses Browsers
         delete items.faviconQuelle;
+        delete items.duKontakte;          // persoenliche "per Du"-Merkliste
         const payload = {
             _extension: "klToolbox",
             _exportiert: new Date().toISOString(),
@@ -1563,16 +1639,21 @@ function importAllSettings(file, mode) {
             delete settings.m365Auth;
             delete settings.m365Termine;
             delete settings.m365KollegenCache;
+            delete settings.duKontakte;   // fremde "per Du"-Liste nie uebernehmen
             const keys = Object.keys(settings).join(", ");
             if (mode === "replace") {
                 if (!confirm("ÜBERSCHREIBEN: Sämtliche vorhandenen Einstellungen werden GELÖSCHT und durch den Dateiinhalt ersetzt.\n\nNicht in der Datei enthaltene Einstellungen (z. B. API-Keys) gehen dabei verloren!\n\nDie Datei enthält:\n" + keys + "\n\nWirklich fortfahren?")) {
                     return;
                 }
-                chrome.storage.local.clear(() => {
-                    chrome.storage.local.set(settings, () => {
-                        flashStatus("statusSettings");
-                        loadAll();
-                        updateHostPermissionUi(true);
+                // die eigene "per Du"-Merkliste ueberlebt das Ueberschreiben
+                chrome.storage.local.get({ duKontakte: [] }, (alt) => {
+                    chrome.storage.local.clear(() => {
+                        settings.duKontakte = Array.isArray(alt.duKontakte) ? alt.duKontakte : [];
+                        chrome.storage.local.set(settings, () => {
+                            flashStatus("statusSettings");
+                            loadAll();
+                            updateHostPermissionUi(true);
+                        });
                     });
                 });
                 return;
@@ -1652,7 +1733,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (area === "local" && ch.linkTemplate) {
             updateHostPermissionUi();
         }
+        // im Ticket gemerkt/entfernt, waehrend die Optionen offen sind
+        if (area === "local" && ch.duKontakte) {
+            renderDuListe();
+        }
     });
+    renderDuListe();
     let importMode = "merge";
     document.getElementById("settingsImport").addEventListener("click", () => {
         importMode = "merge";

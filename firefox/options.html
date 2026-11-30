@@ -105,8 +105,18 @@
             <label title="j/k = Zeile vor/zurück, Enter = öffnen; im Ticket t = Termin, n = Nicht erreicht, m = Makros; ? zeigt die Übersicht"><input type="checkbox" id="ftTastatur"> Tastaturkürzel (Liste und Ticket) – neu</label>
             <label title="Schnellfilter über der Ticketliste: Überfällig, Älter als 7 Tage, Heute neu, Wartet / erledigt"><input type="checkbox" id="ftFilterChips"> Filter-Chips (Ticketliste) – neu</label>
             <label title="Knopf „Teilen“ im Ticket und im Projekt-Dialog: Link kopieren, Link mit Titel kopieren, per E-Mail senden"><input type="checkbox" id="ftTeilen"> Teilen (Ticket und Projekt) – neu</label>
+            <label title="Knopf „Roulette“ in der Filterleiste der Ticketliste: lost eines der geladenen Tickets ohne Bearbeiter aus. Weist nichts zu."><input type="checkbox" id="ftRoulette"> Ticket-Roulette (Ticketliste) – neu</label>
+            <label title="An (Standard): Im Topf sind nur Tickets ohne Bearbeiter. Aus: alle Tickets, die in der Liste stehen."><input type="checkbox" id="ftRouletteNurFrei"> Roulette: nur Tickets ohne Bearbeiter</label>
+            <label title="Knopf „Du“/„Sie“ neben dem Ansprechpartner im Ticket: merkt, mit wem du per Du bist. Die Anrede im Mail-Fenster wird dann „Hallo Vorname,“. Die Liste liegt nur in diesem Browser."><input type="checkbox" id="ftDu"> Per-Du-Merker (Ticket und Anrede) – neu</label>
         </div>
         <span id="statusFt" class="status"></span>
+    </fieldset>
+
+    <fieldset>
+        <legend>Per-Du-Kontakte</legend>
+        <p class="hint">Mit diesen Ansprechpartnern bist du per Du – gemerkt über den Knopf „Sie“/„Du“ neben dem Ansprechpartner im Ticket. Die Liste liegt nur in diesem Browser und wird weder exportiert noch importiert. „Entfernen“ stellt die Person wieder auf Sie.</p>
+        <div id="duListe"></div>
+        <span id="statusDu" class="status"></span>
     </fieldset>
 
     <fieldset>

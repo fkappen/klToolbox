@@ -1,6 +1,6 @@
 // Version
-// version = "1.14.0"
-// datum   = "2026-11-26"
+// version = "1.15.0"
+// datum   = "2026-11-30"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -49,6 +49,110 @@ function klTicketRoot() {
     klTicketRootAt = jetzt;
     return klTicketRootCache;
 }
+
+// ------------------------------------------------------- "per Du"-Merkliste
+// Global wie klTicketRoot(), damit content-extras.js (Knopf im Ticket) und
+// die Anrede unten dieselbe Liste nutzen. Die Liste ist persoenlich und
+// liegt nur lokal im Browser (storage.local, Schluessel duKontakte); sie
+// wird weder exportiert noch importiert.
+// Eintrag: { k: "armin mueller", name: "Armin Müller", kunde: "12345", seit: "2026-11-30" }
+var klDuListe = [];
+
+// "Müller, Armin" / "Armin Müller (WB)" / "\"Kunz, Carina\"" ->
+// { key: "armin mueller", vorname: "Armin", name: "Armin Müller" }.
+// Ohne erkennbaren Vor- UND Nachnamen bleibt key leer (kein Merken moeglich).
+function klDuNorm(raw) {
+    var leer = { key: "", vorname: "", name: "" };
+    var name = String(raw || "")
+        .replace(/<[^<>]*>/g, " ")
+        .replace(/["'„“”]/g, " ")
+        .replace(/\([^)]*\)?/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    var komma = /^([^,]+),\s*(.+)$/.exec(name);
+    if (komma) {
+        name = komma[2].trim() + " " + komma[1].trim();
+    }
+    var tokens = name.split(/\s+/).filter(function (t) {
+        return t && !/^(herr|frau|dr|prof|dipl|mag|med)\.?$/i.test(t);
+    });
+    if (tokens.length < 2) {
+        return leer;
+    }
+    var key = tokens.join(" ").toLowerCase()
+        .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+    try {
+        key = key.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    } catch (err) {
+        // aeltere Engines ohne normalize(): Umlaute sind oben schon abgedeckt
+    }
+    return { key: key, vorname: tokens[0], name: tokens.join(" ") };
+}
+
+// Kundennummer des aktiven Tickets (<strong>12345 - Muster GmbH</strong>)
+function klDuKunde() {
+    var strongs = klTicketRoot().querySelectorAll("strong");
+    for (var i = 0; i < strongs.length; i++) {
+        var m = /^(\d{3,8})\s*-\s*.{2,}$/.exec((strongs[i].textContent || "").trim());
+        if (m) {
+            return m[1];
+        }
+    }
+    return "";
+}
+
+// Gleicher Name zaehlt nur beim selben Kunden (zwei "Stefan Müller" bei
+// verschiedenen Kunden sind verschiedene Personen); ist die Kundennummer
+// auf einer Seite unbekannt, entscheidet der Name allein.
+function klDuTreffer(e, key, kunde) {
+    return e && e.k === key && (!e.kunde || !kunde || e.kunde === kunde);
+}
+
+function klDuIst(raw, kunde) {
+    var d = klDuNorm(raw);
+    if (!d.key) {
+        return false;
+    }
+    for (var i = 0; i < klDuListe.length; i++) {
+        if (klDuTreffer(klDuListe[i], d.key, kunde)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function klDuSetze(raw, kunde, an, fertig) {
+    var d = klDuNorm(raw);
+    if (!d.key) {
+        return;
+    }
+    // frisch lesen: ein zweiter Tab kann die Liste inzwischen geaendert haben
+    chrome.storage.local.get({ duKontakte: [] }, function (items) {
+        var liste = Array.isArray(items.duKontakte) ? items.duKontakte : [];
+        liste = liste.filter(function (e) { return !klDuTreffer(e, d.key, kunde); });
+        if (an) {
+            liste.push({ k: d.key, name: d.name, kunde: kunde || "", seit: new Date().toISOString().slice(0, 10) });
+        }
+        klDuListe = liste;
+        chrome.storage.local.set({ duKontakte: liste }, function () {
+            if (chrome.runtime.lastError) {
+                console.warn("klToolbox: Du-Liste nicht gespeichert:", chrome.runtime.lastError.message);
+            }
+            if (fertig) {
+                fertig();
+            }
+        });
+    });
+}
+
+chrome.storage.local.get({ duKontakte: [] }, function (items) {
+    klDuListe = Array.isArray(items.duKontakte) ? items.duKontakte : [];
+});
+chrome.storage.onChanged.addListener(function (ch, area) {
+    if (area === "local" && ch.duKontakte) {
+        klDuListe = Array.isArray(ch.duKontakte.newValue) ? ch.duKontakte.newValue : [];
+    }
+});
 
 (function () {
     "use strict";
@@ -255,8 +359,10 @@ function klTicketRoot() {
         const now = new Date();
         const datum = now.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
         const zeit = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+        // per Du: "Hallo Armin," statt "Guten Tag Herr Müller,"
+        const du = duVorname(editor);
         let out = text
-            .replace(/\{gruss\}/gi, tagesGruss())
+            .replace(/\{gruss\}/gi, du ? "Hallo" : tagesGruss())
             .replace(/\{datum\}/gi, datum)
             .replace(/\{zeit\}/gi, zeit + " Uhr");
         if (/\{anrede\}/i.test(out)) {
@@ -378,10 +484,27 @@ function klTicketRoot() {
         return out;
     }
 
+    // Vorname des ersten Empfaengers, wenn er in der "per Du"-Merkliste steht
+    // (Knopf neben dem Ansprechpartner im Ticket); sonst leer.
+    function duVorname(editor) {
+        if (ft.ftDu === false || !editor) {
+            return "";
+        }
+        const raw = extractRecipient(editor);
+        if (!raw || !klDuIst(raw, klDuKunde())) {
+            return "";
+        }
+        return klDuNorm(raw).vorname;
+    }
+
     function buildAnrede(editor) {
         const raw = extractRecipient(editor);
         if (!raw) {
             return "";
+        }
+        const du = duVorname(editor);
+        if (du) {
+            return du;
         }
         let name = raw.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
         if (!name) {
@@ -976,7 +1099,7 @@ function klTicketRoot() {
         btn.__busy = true;
         const old = btn.__kltIcon;
         klIconText(btn, "sparkles", "entwirft…");
-        chrome.runtime.sendMessage({ type: "kiDraft", history: history }, (resp) => {
+        chrome.runtime.sendMessage({ type: "kiDraft", history: history, du: !!duVorname(btn.__editor) }, (resp) => {
             btn.__busy = false;
             klIconRestore(btn, old);
             if (chrome.runtime.lastError || !resp || !resp.ok) {
@@ -989,7 +1112,9 @@ function klTicketRoot() {
             // Anrede deterministisch selbst voranstellen (kein KI-Raten)
             ladeVornamen().then(() => {
                 const anrede = buildAnrede(btn.__editor);
-                const greeting = anrede ? "Guten Tag " + anrede + "," : "Guten Tag,";
+                const greeting = duVorname(btn.__editor)
+                    ? "Hallo " + anrede + ","
+                    : (anrede ? "Guten Tag " + anrede + "," : "Guten Tag,");
                 panelEditor = btn.__editor || null;
                 insertTemplate(greeting + "\n\n" + String(resp.text).trim());
             });
@@ -1208,7 +1333,7 @@ function klTicketRoot() {
 
     // Einzel-Schalter fuer die Inline-Funktionen (Optionen -> Ticketsystem-
     // Funktionen einzeln) - falls eine Erweiterung Probleme macht.
-    let ft = { ftVorlagenMail: true, ftKiAntwort: true, ftVorlagenEintrag: true, ftAnrede: true };
+    let ft = { ftVorlagenMail: true, ftKiAntwort: true, ftVorlagenEintrag: true, ftAnrede: true, ftDu: true };
     chrome.storage.local.get(ft, (items) => { ft = items; });
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== "local") {

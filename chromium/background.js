@@ -897,6 +897,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     "Gib AUSSCHLIESSLICH den E-Mail-Text zurück - OHNE Anrede am Anfang und " +
                     "OHNE Grußformel/Signatur am Ende (beides wird automatisch ergänzt). " +
                     "Keine Markdown-Formatierung.";
+                if (msg.du === true) {
+                    system += " Der Absender ist mit dem Empfänger per Du: Sprich ihn durchgehend mit „du“ an, nicht mit „Sie“.";
+                }
                 if (kontext) {
                     system += "\n\nKontext zum Absender: " + kontext;
                 }
