@@ -1,6 +1,6 @@
 // Version
-// version = "1.16.0"
-// datum   = "2026-12-01"
+// version = "1.17.0"
+// datum   = "2026-12-03"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -424,6 +424,14 @@ chrome.storage.onChanged.addListener(function (ch, area) {
     // Empfaenger-Chips tragen den Text "Name <mail@domain>"; gesucht wird
     // im Fenster-Container oberhalb des Editors (Text enthaelt "An:").
     function extractRecipient(editor) {
+        return extractRecipients(editor)[0] || "";
+    }
+
+    // Alle Empfaenger der An-Zeile in Reihenfolge. Der Name darf selbst kein
+    // "<" oder ">" enthalten: sonst passte auch der Behaelter mit ZWEI Chips
+    // ("Kristina Roch <a@b>Moritz Henn <c@d>") und lieferte einen Mischnamen
+    // -> "Frau Henn" fuer die erste Empfaengerin (Fehler 2026-12-03).
+    function extractRecipients(editor) {
         let root = null;
         let node = editor ? editor.parentElement : null;
         let depth = 0;
@@ -438,17 +446,38 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         if (!root) {
             root = document.body;
         }
-        const re = /^(.{2,60}?)\s*<[^<>\s]+@[^<>\s]+>$/;
+        const re = /^([^<>]{2,60}?)\s*<[^<>\s]+@[^<>\s]+>$/;
+        let hits = [];
         for (const el of root.querySelectorAll("span, div")) {
             if (el.childElementCount > 1) {
                 continue;
             }
             const m = re.exec((el.textContent || "").trim());
             if (m) {
-                return m[1].trim();
+                hits.push({ el: el, name: m[1].trim() });
             }
         }
-        return "";
+        // Huelle und inneres Element desselben Chips passen beide: nur das innerste zaehlt
+        hits = hits.filter((h) => !hits.some((x) => x !== h && h.el.contains(x.el)));
+        // Nur die An-Zeile: Chips, die nicht oberhalb der Beschriftung "Cc:"
+        // liegen, gehoeren zu Cc/Bcc und werden nicht angeredet.
+        let ccTop = null;
+        for (const el of root.querySelectorAll("label, span, div, td")) {
+            if (el.childElementCount === 0 && (el.textContent || "").trim() === "Cc:") {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) {
+                    ccTop = r.top;
+                    break;
+                }
+            }
+        }
+        if (ccTop !== null) {
+            hits = hits.filter((h) => {
+                const r = h.el.getBoundingClientRect();
+                return r.height === 0 || r.bottom <= ccTop + 4;
+            });
+        }
+        return hits.map((h) => h.name);
     }
 
     // "Jasmin Schneiss" -> "Frau Schneiss"; unbekannter Vorname -> voller Name.
@@ -487,11 +516,11 @@ chrome.storage.onChanged.addListener(function (ch, area) {
     // Vorname des ersten Empfaengers, wenn er in der "per Du"-Merkliste steht
     // (Knopf neben dem Ansprechpartner im Ticket); sonst leer.
     function duVorname(editor) {
-        if (ft.ftDu === false || !editor) {
-            return "";
-        }
-        const raw = extractRecipient(editor);
-        if (!raw || !klDuIst(raw, klDuKunde())) {
+        return editor ? duVonRaw(extractRecipient(editor)) : "";
+    }
+
+    function duVonRaw(raw) {
+        if (ft.ftDu === false || !raw || !klDuIst(raw, klDuKunde())) {
             return "";
         }
         return klDuNorm(raw).vorname;
@@ -506,18 +535,18 @@ chrome.storage.onChanged.addListener(function (ch, area) {
     // Bei unbekanntem oder geschlechtsneutralem Vornamen bzw. nur einem
     // Namensteil ist sicher = false; wahl nennt dann die moeglichen Anreden
     // fuer die Auswahl am Anrede-Knopf (text bleibt der neutrale volle Name).
-    function anredeInfo(editor) {
+    function anredeInfo(editor, rawFest) {
         const fest = (text) => ({ text: text, sicher: true, wahl: [] });
         const offen = (text, wahl) => ({
             text: text,
             sicher: false,
             wahl: wahl.filter((w, i) => w && wahl.indexOf(w) === i)
         });
-        const raw = extractRecipient(editor);
+        const raw = rawFest || extractRecipient(editor);
         if (!raw) {
             return fest("");
         }
-        const du = duVorname(editor);
+        const du = duVonRaw(raw);
         if (du) {
             return fest(du);
         }
@@ -587,9 +616,29 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         return offen(name, wahl);
     }
 
+    // Grusszeilen bei mehreren Empfaengern: alle zusammen, jede(r) einzeln,
+    // "zusammen". Per-Du-Kontakte bekommen "Hallo Vorname".
+    function anredeZeilenMehrere(alle) {
+        const gruss = tagesGruss();
+        const teile = alle.map((raw) => {
+            const du = duVonRaw(raw);
+            return du ? "Hallo " + du : gruss + " " + anredeInfo(null, raw).text;
+        });
+        const zeilen = [];
+        if (teile.length <= 3) {
+            zeilen.push(teile.map((t, i) => (i === 0 ? t : t.charAt(0).toLowerCase() + t.slice(1))).join(", ") + ",");
+        }
+        zeilen.push(gruss + " zusammen,");
+        for (const t of teile) {
+            zeilen.push(t + ",");
+        }
+        return zeilen.filter((z, i) => zeilen.indexOf(z) === i);
+    }
+
     // Kleine Auswahl am Anrede-Knopf, wenn die Anrede nicht sicher erkannt
-    // wurde. Nutzt das Vorlagen-Panel (Aussehen, Position, closePanel).
-    function openAnredeWahl(anchor, info) {
+    // wurde oder mehrere Empfaenger im An-Feld stehen. zeilen = fertige
+    // Grusszeilen. Nutzt das Vorlagen-Panel (Aussehen, Position, closePanel).
+    function openAnredeWahl(anchor, zeilen) {
         closePanel();
         panelOpen = true;
 
@@ -603,19 +652,18 @@ chrome.storage.onChanged.addListener(function (ch, area) {
 
         const list = document.createElement("div");
         list.className = "vp-list";
-        const gruss = tagesGruss();
-        for (const w of info.wahl) {
+        for (const w of zeilen) {
             const item = document.createElement("div");
             item.className = "vp-item";
             const zeile = document.createElement("div");
             zeile.className = "vp-item-name";
-            zeile.textContent = gruss + " " + w + ",";
+            zeile.textContent = w;
             item.appendChild(zeile);
             // mousedown statt click, damit der Editor-Fokus/die Selektion erhalten bleibt
             item.addEventListener("mousedown", (e) => {
                 e.preventDefault();
                 closePanel();
-                insertTemplate(gruss + " " + w + ",\n\n");
+                insertTemplate(w + "\n\n");
             });
             list.appendChild(item);
         }
@@ -1034,7 +1082,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 const aBtn = document.createElement("button");
                 aBtn.type = "button";
                 aBtn.className = "__vorlagen_tbtn __anrede_tbtn";
-                aBtn.title = "Nur die Anrede einfügen – Tageszeit und Empfänger werden automatisch eingesetzt; ist der Name nicht eindeutig, erscheint eine Auswahl";
+                aBtn.title = "Nur die Anrede einfügen – Tageszeit und Empfänger werden automatisch eingesetzt; bei mehreren Empfängern oder nicht eindeutigem Namen erscheint eine Auswahl";
                 klIconText(aBtn, "hand", "Anrede");
                 aBtn.__editor = t.editor || null;
                 aBtn.addEventListener("mousedown", (e) => e.preventDefault()); // Fokus im Editor lassen
@@ -1047,11 +1095,17 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                     }
                     panelEditor = aBtn.__editor || panelEditor;
                     ladeVornamen().then(() => {
+                        const alle = extractRecipients(panelEditor);
+                        if (alle.length > 1) {
+                            openAnredeWahl(aBtn, anredeZeilenMehrere(alle));
+                            return;
+                        }
                         const info = anredeInfo(panelEditor);
                         if (info.sicher || info.wahl.length < 2) {
                             insertTemplate("{gruss} {anrede},\n\n");
                         } else {
-                            openAnredeWahl(aBtn, info);
+                            const gruss = tagesGruss();
+                            openAnredeWahl(aBtn, info.wahl.map((w) => gruss + " " + w + ","));
                         }
                     });
                 });
