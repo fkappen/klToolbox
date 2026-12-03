@@ -109,6 +109,7 @@
             <label title="Knopf „Roulette“ in der Filterleiste der Ticketliste: lost eines der geladenen Tickets ohne Bearbeiter aus. Weist nichts zu."><input type="checkbox" id="ftRoulette"> Ticket-Roulette (Ticketliste) – neu</label>
             <label title="An (Standard): Im Topf sind nur Tickets ohne Bearbeiter. Aus: alle Tickets, die in der Liste stehen."><input type="checkbox" id="ftRouletteNurFrei"> Roulette: nur Tickets ohne Bearbeiter</label>
             <label title="Knopf „Du“/„Sie“ neben dem Ansprechpartner im Ticket: merkt, mit wem du per Du bist. Die Anrede im Mail-Fenster wird dann „Hallo Vorname,“. Die Liste liegt nur in diesem Browser."><input type="checkbox" id="ftDu"> Per-Du-Merker (Ticket und Anrede) – neu</label>
+            <label title="Zeile unter dem Ansprechpartner im Ticket: Gerät des Ansprechpartners (online/offline) und offene Monitoring-Fehler des Kunden. Braucht die Monitoring-API unter „Microsoft 365“."><input type="checkbox" id="ftCockpit"> Gerät und Monitoring-Fehler im Ticket – neu</label>
         </div>
         <span id="statusFt" class="status"></span>
     </fieldset>
@@ -389,6 +390,21 @@
     <label for="m365Rufnummer">Eigene Rufnummer für die Terminbestätigung</label>
     <input type="text" id="m365Rufnummer" placeholder="z. B. 0261 12345-67">
     <div class="hint">Wird für <code>%RUFNUMMER%</code> verwendet, wenn kein Kollege gewählt ist; bei eingeschaltetem Verzeichnis kommt sie automatisch aus deinem Profil.</div>
+
+    <h3 id="cockpit">Gerät und Monitoring im Ticket</h3>
+    <p class="hint">Zeigt im Ticket unter dem Ansprechpartner dessen Gerät (online/offline, Link ins RMM) und offene Monitoring-Fehler des Kunden. Die Daten kommen aus einer eigenen Monitoring-API des Betreibers (Endpunkt <code>/ticketinfo</code>), angemeldet wird über die Microsoft-365-Verbindung oben — nur lesend. Adresse und Bereich kommen normalerweise per Settings-Import; ohne beide Angaben ist die Funktion aus.</p>
+
+    <label for="cockpitUrl">Adresse der Monitoring-API</label>
+    <input type="text" id="cockpitUrl" placeholder="https://monitoring.example.de/api">
+
+    <label for="cockpitScope">Berechtigungs-Bereich (Scope) der API</label>
+    <input type="text" id="cockpitScope" placeholder="api://monitoring.example.de/00000000-0000-0000-0000-000000000000/ticketinfo.read">
+    <div class="hint">Die App-Registrierung dieser Erweiterung muss in der App der API für diesen Bereich vorautorisiert sein.</div>
+
+    <div class="toolbar">
+        <button id="cockpitTest" class="secondary">Zugriff erlauben und testen</button>
+        <span id="statusCockpit" class="hint"></span>
+    </div>
 
     <label>Kollegen-Kalender (automatisch ermittelt)</label>
     <div id="m365KolListe" class="hint">–</div>

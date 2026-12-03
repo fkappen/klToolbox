@@ -1,6 +1,6 @@
 // Version
-// version = "1.16.0"
-// datum   = "2026-11-11"
+// version = "1.17.0"
+// datum   = "2026-12-03"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -1656,6 +1656,223 @@ async function m365AccessToken(allowInteractive) {
     await m365MerkeFehler("");
     return auth.accessToken;
 }
+
+// ---------------------------------------------------------------- Ticket-Info (Monitoring-API)
+// Zeigt im Ticket das Geraet des Ansprechpartners und offene Monitoring-
+// Fehler des Kunden. Quelle ist eine eigene API des Betreibers (Endpunkt
+// /ticketinfo); Adresse und Berechtigungs-Bereich kommen per Settings-Import
+// (cockpitUrl, cockpitScope) - nichts davon steht im Code.
+// Ablauf: Entra-Token fuer den Bereich (ueber die bestehende M365-Anmeldung,
+// die App ist dort vorautorisiert) -> GET /session -> Sitzungsschluessel ->
+// GET /ticketinfo. Nur lesend. Abfragen laufen ausschliesslich hier im
+// Hintergrund-Dienst, nie im Content-Script. Der Sitzungsschluessel liegt
+// nur in storage.session (bzw. im Speicher), nie in storage.local.
+const TI_CACHE_MS = 5 * 60000;
+const TI_FEHLER_MS = 60000;
+const TI_TIMEOUT_MS = 8000;
+let tiSitzung = null;          // { key, expiresAt (ms), basis }
+let tiSitzungLaeuft = null;
+const tiCache = new Map();     // basis|ref|contact -> { at, data | fehler }
+
+async function tiConfig() {
+    const s = await m365Storage({ cockpitUrl: "", cockpitScope: "" });
+    const roh = String(s.cockpitUrl || "").trim();
+    const scope = String(s.cockpitScope || "").trim();
+    if (!roh || !scope) {
+        return null;
+    }
+    let u = null;
+    try {
+        u = new URL(roh);
+    } catch (err) {
+        throw new Error("Adresse der Monitoring-API ist ungültig.");
+    }
+    if (u.protocol !== "https:") {
+        throw new Error("Die Monitoring-API muss über https:// erreichbar sein.");
+    }
+    if (/\s/.test(scope)) {
+        throw new Error("Der Berechtigungs-Bereich darf keine Leerzeichen enthalten.");
+    }
+    return { basis: u.origin + u.pathname.replace(/\/+$/, ""), origin: u.origin + "/*", scope: scope };
+}
+
+function tiFetch(url, headers) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), TI_TIMEOUT_MS);
+    return fetch(url, { method: "GET", headers: headers, cache: "no-store", credentials: "omit", signal: ac.signal })
+        .then((res) => { clearTimeout(timer); return res; }, (err) => {
+            clearTimeout(timer);
+            throw new Error(err && err.name === "AbortError" ? "Monitoring-API antwortet nicht (Zeitlimit)." : "Monitoring-API nicht erreichbar.");
+        });
+}
+
+// Token fuer den Bereich der Monitoring-API. Die gespeicherte M365-Anmeldung
+// (m365Auth) bleibt unberuehrt - dort liegt weiter das Graph-Token.
+async function tiTokenAbruf(m, scope) {
+    const auth = (await m365Storage({ m365Auth: null })).m365Auth;
+    if (!auth || !auth.refreshToken) {
+        throw new Error("Nicht mit Microsoft 365 verbunden.");
+    }
+    const body = new URLSearchParams({ client_id: m.clientId, scope: scope, grant_type: "refresh_token", refresh_token: auth.refreshToken });
+    const res = await fetch("https://login.microsoftonline.com/" + encodeURIComponent(m.tenant) + "/oauth2/v2.0/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString()
+    });
+    let data = {};
+    try {
+        data = await res.json();
+    } catch (err) {
+        data = {};
+    }
+    if (!res.ok || !data.access_token) {
+        const e = new Error(String(data.error_description || data.error || ("HTTP " + res.status)).split("\r\n")[0]);
+        e.oauthError = data.error || "";
+        throw e;
+    }
+    return data.access_token;
+}
+
+async function tiToken(cfg) {
+    const m = await m365Config();
+    if (!m.tenant || !m.clientId) {
+        throw new Error("Microsoft 365 ist nicht eingerichtet (Tenant und Client-ID).");
+    }
+    await m365AccessToken(false);
+    try {
+        return await tiTokenAbruf(m, cfg.scope);
+    } catch (err) {
+        if (err.oauthError !== "invalid_grant") {
+            throw err;
+        }
+        // Erneuerungs-Token abgelaufen: einmal still neu anmelden, dann wiederholen
+        const auth = (await m365Storage({ m365Auth: null })).m365Auth;
+        await m365Authorize(m, false, auth && auth.account && auth.account.upn ? auth.account.upn : "", false);
+        return await tiTokenAbruf(m, cfg.scope);
+    }
+}
+
+async function tiSitzungLesen() {
+    if (!tiSitzung && chrome.storage.session) {
+        const s = await new Promise((resolve) => chrome.storage.session.get({ tiSitzung: null }, resolve));
+        tiSitzung = s && s.tiSitzung ? s.tiSitzung : null;
+    }
+    return tiSitzung;
+}
+
+async function tiAnmelden(cfg, neu) {
+    if (!neu) {
+        const s = await tiSitzungLesen();
+        if (s && s.basis === cfg.basis && s.key && Number(s.expiresAt) - 60000 > Date.now()) {
+            return s;
+        }
+    }
+    if (!tiSitzungLaeuft) {
+        tiSitzungLaeuft = (async () => {
+            const token = await tiToken(cfg);
+            const res = await tiFetch(cfg.basis + "/session", { "Authorization": "Bearer " + token, "Accept": "application/json" });
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (err) {
+                data = {};
+            }
+            if (!res.ok || typeof data.key !== "string" || !data.key) {
+                const grund = typeof data.error === "string" ? data.error.slice(0, 150) : ("HTTP " + res.status);
+                throw new Error("Anmeldung an der Monitoring-API abgelehnt: " + grund);
+            }
+            const bis = Date.parse(data.expiresAt);
+            const s = { key: data.key, expiresAt: isFinite(bis) ? bis : Date.now() + 3600000, basis: cfg.basis };
+            tiSitzung = s;
+            if (chrome.storage.session) {
+                chrome.storage.session.set({ tiSitzung: s });
+            }
+            return s;
+        })();
+        tiSitzungLaeuft.then(() => { tiSitzungLaeuft = null; }, () => { tiSitzungLaeuft = null; });
+    }
+    return tiSitzungLaeuft;
+}
+
+async function tiZugriff(cfg) {
+    try {
+        return await chrome.permissions.contains({ origins: [cfg.origin] });
+    } catch (err) {
+        return false;
+    }
+}
+
+async function tiHolen(ref, contact) {
+    const cfg = await tiConfig();
+    if (!cfg) {
+        return { aus: true };
+    }
+    if (!/^\d{3,8}$/.test(ref)) {
+        throw new Error("Kundennummer fehlt.");
+    }
+    if (!(await tiZugriff(cfg))) {
+        throw new Error("Zugriff auf die Monitoring-API fehlt - in den Optionen „Zugriff erlauben und testen“ klicken.");
+    }
+    const ck = cfg.basis + "|" + ref + "|" + contact.toLowerCase();
+    const alt = tiCache.get(ck);
+    if (alt && Date.now() - alt.at < (alt.fehler ? TI_FEHLER_MS : TI_CACHE_MS)) {
+        if (alt.fehler) {
+            throw new Error(alt.fehler);
+        }
+        return { data: alt.data };
+    }
+    if (tiCache.size > 200) {
+        tiCache.clear();
+    }
+    try {
+        const url = cfg.basis + "/ticketinfo?ref=" + encodeURIComponent(ref) + (contact ? "&contact=" + encodeURIComponent(contact) : "");
+        let s = await tiAnmelden(cfg, false);
+        let res = await tiFetch(url, { "X-Cockpit-Key": s.key, "Accept": "application/json" });
+        if (res.status === 401) {
+            // Sitzung abgelaufen oder API neu gestartet: einmal neu anmelden
+            s = await tiAnmelden(cfg, true);
+            res = await tiFetch(url, { "X-Cockpit-Key": s.key, "Accept": "application/json" });
+        }
+        if (!res.ok) {
+            throw new Error("Monitoring-API: HTTP " + res.status);
+        }
+        const data = await res.json();
+        tiCache.set(ck, { at: Date.now(), data: data });
+        return { data: data };
+    } catch (err) {
+        // Fehler kurz merken: kein Wiederholen im Sekundentakt
+        tiCache.set(ck, { at: Date.now(), fehler: String(err && err.message || err) });
+        throw err;
+    }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || (msg.type !== "ticketInfo" && msg.type !== "ticketInfoTest")) {
+        return false;
+    }
+    (async () => {
+        try {
+            if (msg.type === "ticketInfoTest") {
+                const cfg = await tiConfig();
+                if (!cfg) {
+                    throw new Error("Adresse und Berechtigungs-Bereich eintragen.");
+                }
+                if (!(await tiZugriff(cfg))) {
+                    throw new Error("Zugriff auf die Adresse wurde nicht erteilt.");
+                }
+                tiCache.clear();
+                const s = await tiAnmelden(cfg, true);
+                sendResponse({ ok: true, bis: new Date(s.expiresAt).toISOString() });
+                return;
+            }
+            const r = await tiHolen(String(msg.ref || "").trim(), String(msg.contact || "").trim().slice(0, 120));
+            sendResponse(r.aus ? { ok: false, aus: true } : { ok: true, data: r.data });
+        } catch (err) {
+            sendResponse({ ok: false, error: String(err && err.message || err) });
+        }
+    })();
+    return true;
+});
 
 // Vorab-Erneuerung: Microsoft gibt Single-Page-Anwendungen nur 24 h lange
 // Erneuerungs-Tokens; danach ist eine neue Anmeldung noetig. Laeuft der

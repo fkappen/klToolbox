@@ -1,6 +1,6 @@
 // Version
-// version = "1.6.0"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-11-30"
+// version = "1.7.2"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-03"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -17,6 +17,8 @@
 //   ftDu          - Merkknopf "Du"/"Sie" neben dem Ansprechpartner im Ticket
 //                   (Liste klDuListe aus content-vorlagen.js; die Anrede im
 //                   Mail-Fenster nutzt sie)
+//   ftCockpit     - Zeile unter dem Ansprechpartner: Geraet und Monitoring-
+//                   Fehler des Kunden (nur mit eingerichteter Monitoring-API)
 // Ausserdem beantwortet es die Popup-Anfrage "ticketKontext" (Kunde und
 // Ticketnummer der offenen Ticketansicht).
 //
@@ -40,6 +42,7 @@
         ftTeilen: true,
         ftRoulette: true,
         ftDu: true,
+        ftCockpit: true,
         // nur zum Mitbekommen von Aenderungen (Knopf neu zeichnen)
         duKontakte: [],
         // Topf: nur Tickets ohne Bearbeiter (Standard, Vorgabe Felix 2026-11-30);
@@ -408,6 +411,155 @@
             btn.title = du
                 ? "Mit " + d.name + " bist du per Du – die Anrede im Mail-Fenster wird „Hallo " + d.vorname + ",“. Klick: wieder auf Sie stellen."
                 : "Klick: merken, dass du mit " + d.name + " per Du bist (nur in diesem Browser gespeichert).";
+        }
+    }
+
+    // ---------------------------------------------------------- Monitoring-Daten
+    // Zeile unter dem Ansprechpartner: Geraet des Ansprechpartners und offene
+    // Monitoring-Fehler des Kunden. Die Daten holt der Hintergrund-Dienst
+    // (Nachricht "ticketInfo"); ohne eingerichtete API oder ohne Treffer
+    // bleibt die Zeile unsichtbar. Werte nur als Text, Links nur mit https://.
+    const TI_ZUORDNUNG = {
+        assignedDevice: "zugewiesenes Gerät",
+        lastLogon: "letzte Anmeldung",
+        displayName: "Anzeigename",
+        rdpBenutzername: "RDP-Benutzer"
+    };
+
+    function tiElement(text, url, titel, klasse) {
+        const ok = typeof url === "string" && /^https:\/\//i.test(url);
+        const el = document.createElement(ok ? "a" : "span");
+        el.textContent = String(text);
+        if (ok) {
+            el.href = url;
+            el.target = "_blank";
+            el.rel = "noopener noreferrer";
+        }
+        if (titel) {
+            el.title = titel;
+        }
+        if (klasse) {
+            el.className = klasse;
+        }
+        return el;
+    }
+
+    function zeigeTicketInfo(zeile, data) {
+        zeile.textContent = "";
+        const ninja = (data && typeof data.ninja === "object" && data.ninja) || {};
+        const prtg = (data && typeof data.prtg === "object" && data.prtg) || {};
+        const geraete = (ninja.status === "ok" && Array.isArray(ninja.devices)) ? ninja.devices.slice(0, 3) : [];
+        for (const g of geraete) {
+            if (!g || typeof g.name !== "string" || !g.name) {
+                continue;
+            }
+            const teil = document.createElement("span");
+            teil.className = "__klt_ti_pille";
+            const hatStatus = typeof g.online === "boolean";
+            if (hatStatus) {
+                const punkt = document.createElement("span");
+                punkt.className = "__klt_ti_punkt" + (g.online ? " an" : "");
+                teil.appendChild(punkt);
+            }
+            const info = [];
+            if (typeof g.os === "string" && g.os) {
+                info.push(g.os);
+            }
+            const gesehen = new Date(g.lastContact);
+            if (g.lastContact && !isNaN(gesehen.getTime())) {
+                info.push("zuletzt gesehen " + gesehen.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }));
+            }
+            if (TI_ZUORDNUNG[g.matchedBy]) {
+                info.push("Zuordnung: " + TI_ZUORDNUNG[g.matchedBy]);
+            }
+            teil.appendChild(tiElement(g.name, g.url, info.join("\n")));
+            if (hatStatus) {
+                teil.appendChild(tiElement(g.online ? "online" : "offline", "", "", "__klt_ti_leise"));
+            }
+            zeile.appendChild(teil);
+        }
+        if (zeile.childElementCount > 0) {
+            if (typeof ninja.initials === "string" && ninja.initials) {
+                zeile.appendChild(tiElement("Kürzel " + ninja.initials, "", "Treffer nur über das Kürzel aus den Initialen – unsicher", "__klt_ti_leise"));
+            } else if (ninja.ambiguous === true) {
+                zeile.appendChild(tiElement("nicht eindeutig", "", "Mehrere Geräte passen zum Ansprechpartner", "__klt_ti_leise"));
+            }
+        } else if (ninja.status === "ok" && ninja.org && typeof ninja.org.url === "string" && /^https:\/\//i.test(ninja.org.url)) {
+            zeile.appendChild(tiElement("NinjaOne", ninja.org.url,
+                "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", "__klt_ti_leise"));
+        }
+        const fehler = Number(prtg.fehler);
+        // prtg.url = Link auf den Kunden im Monitoring (sobald die API ihn
+        // liefert); ohne ihn fuehrt die Fehler-Pille auf den ersten Sensor.
+        const prtgKunde = (typeof prtg.url === "string" && /^https:\/\//i.test(prtg.url)) ? prtg.url : "";
+        if (prtg.status === "ok" && isFinite(fehler) && fehler > 0) {
+            const items = Array.isArray(prtg.items) ? prtg.items : [];
+            const liste = items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
+                .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x);
+            const ziel = prtgKunde || (items.length > 0 && items[0] ? items[0].url : "");
+            zeile.appendChild(tiElement("PRTG: " + fehler + " Fehler", ziel,
+                liste.join("\n") + (fehler > liste.length ? "\n…" : ""), "__klt_ti_pille __klt_ti_fehler"));
+        } else if (prtg.status === "ok" && fehler === 0) {
+            // Status immer zeigen (Wunsch 2026-12-03): 0 = kein Sensor im Fehler
+            zeile.appendChild(tiElement("PRTG ok", prtgKunde,
+                "Kein Sensor dieses Kunden im Zustand Fehler. Warnungen und pausierte Sensoren sind nicht enthalten; " +
+                "Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.", "__klt_ti_pille __klt_ti_gut"));
+        }
+        zeile.hidden = zeile.childNodes.length === 0;
+    }
+
+    function ensureTicketInfo() {
+        const feld = aktiv("ftCockpit") ? duFeld() : null;
+        const box = (feld && feld.host) ? feld.host.parentElement : null;
+        const kunde = box ? klDuKunde() : "";
+        for (const z of document.querySelectorAll(".__klt_ti")) {
+            if (!box || !kunde || z.parentElement !== box) {
+                z.remove();
+            }
+        }
+        if (!box || !kunde) {
+            return;
+        }
+        // waehrend der Ansprechpartner bearbeitet wird, nicht je Tastendruck fragen
+        if (document.activeElement === feld.input) {
+            return;
+        }
+        const roh = (feld.input.value || feld.input.getAttribute("value") || "").trim();
+        let zeile = null;
+        for (const z of box.children) {
+            if (z.classList.contains("__klt_ti")) {
+                zeile = z;
+            }
+        }
+        if (!zeile) {
+            zeile = document.createElement("div");
+            zeile.className = "__klt_ti";
+            zeile.hidden = true;
+            box.appendChild(zeile);
+        }
+        const stand = kunde + "|" + roh;
+        // nur bei Aenderung fragen und schreiben (Observer-Schleife!)
+        if (zeile.dataset.stand === stand) {
+            return;
+        }
+        zeile.dataset.stand = stand;
+        zeile.textContent = "";
+        zeile.hidden = true;
+        try {
+            chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh }, (res) => {
+                if (chrome.runtime.lastError || !zeile.isConnected || zeile.dataset.stand !== stand) {
+                    return;
+                }
+                if (!res || !res.ok || !res.data) {
+                    if (res && res.error) {
+                        console.info("klToolbox: Monitoring-Daten nicht verfügbar:", res.error);
+                    }
+                    return;
+                }
+                zeigeTicketInfo(zeile, res.data);
+            });
+        } catch (err) {
+            console.warn("klToolbox: Monitoring-Daten nicht abrufbar:", err);
         }
     }
 
@@ -1255,6 +1407,11 @@
             ensureDu();
         } catch (err) {
             console.warn("klToolbox: Du-Knopf fehlgeschlagen:", err);
+        }
+        try {
+            ensureTicketInfo();
+        } catch (err) {
+            console.warn("klToolbox: Monitoring-Zeile fehlgeschlagen:", err);
         }
     }
     function schedule() {

@@ -1,4 +1,4 @@
-/* Version 3.6.1 - 2026-12-03 - FK
+/* Version 3.7.1 - 2026-12-03 - FK
    Module im Ticketsystem (Vorlagen, Termin, Anfahrt, Makros, Zusatzfunktionen)
    im selben Design wie das Popup: Tokens, Dosis, Pillen, Balken-Motiv,
    heller und dunkler Modus, Lucide statt Emoji.
@@ -581,6 +581,44 @@ tr.__klt_cursor > td:first-child {
 }
 
 /* per Du: Merkknopf neben dem Ansprechpartner im Ticket */
+/* Monitoring-Zeile unter dem Ansprechpartner (Geraet, PRTG-Fehler) */
+.__klt_ti {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin: 0 0 0 8px;
+    font-size: 12px;
+    line-height: 1;
+    color: #4a5560;
+}
+.__klt_ti[hidden] { display: none; }
+.__klt_ti a { color: var(--klt-brand-p, #46626F); text-decoration: none; font-weight: 600; }
+.__klt_ti a:hover { text-decoration: underline; }
+.__klt_ti_pille, .__klt_ti a.__klt_ti_pille {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 9px;
+    box-sizing: border-box;
+    border: 1px solid #cfd6dc;
+    border-radius: 999px;
+    background: #fff;
+    white-space: nowrap;
+}
+.__klt_ti_pille a { font-weight: 600; }
+.__klt_ti_punkt { width: 8px; height: 8px; border-radius: 50%; background: #9aa4ad; flex: 0 0 auto; }
+.__klt_ti_punkt.an { background: #2e9e5b; }
+.__klt_ti_leise, .__klt_ti a.__klt_ti_leise { color: #7a858f; font-weight: 400; }
+.__klt_ti_fehler, .__klt_ti a.__klt_ti_fehler {
+    border-color: #c0392b;
+    background: #c0392b;
+    color: #fff;
+    font-weight: 600;
+}
+.__klt_ti_gut, .__klt_ti a.__klt_ti_gut { border-color: #b9dcc6; color: #1f7a45; }
+.__klt_ti_gut::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2e9e5b; }
 .__klt_du_btn {
     display: inline-flex;
     align-items: center;

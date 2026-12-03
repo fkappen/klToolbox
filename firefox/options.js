@@ -1,6 +1,6 @@
 // Version
-// version = "2.9.0"
-// datum   = "2026-11-30"
+// version = "2.10.0"
+// datum   = "2026-12-03"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -86,7 +86,8 @@ const FT_DEFAULTS = {
     ftTeilen: true,
     ftRoulette: true,
     ftRouletteNurFrei: true,
-    ftDu: true
+    ftDu: true,
+    ftCockpit: true
 };
 
 // Wartezeit-Ampel: vier Stufen (gruen -> gelb -> rot -> lila). Schwellwerte
@@ -182,7 +183,9 @@ const M365_DEFAULTS = {
     m365Kollegen: "",
     m365VerzeichnisScope: false,
     m365MailScope: false,
-    m365Rufnummer: ""
+    m365Rufnummer: "",
+    cockpitUrl: "",
+    cockpitScope: ""
 };
 
 function saveM365() {
@@ -196,6 +199,8 @@ function saveM365() {
         m365VerzeichnisScope: document.getElementById("m365VerzeichnisScope").checked,
         m365MailScope: document.getElementById("m365MailScope").checked,
         m365Rufnummer: document.getElementById("m365Rufnummer").value.trim(),
+        cockpitUrl: document.getElementById("cockpitUrl").value.trim(),
+        cockpitScope: document.getElementById("cockpitScope").value.trim(),
         // Pflegeliste geaendert -> Kollegen-Cache verwerfen
         m365KollegenCache: null
     }, () => {
@@ -413,6 +418,56 @@ function renderM365State() {
                 el.textContent += " · ✗ Mail-Berechtigung (Mail.Send) FEHLT im Token: erst im Tenant freigeben (Script mit -MitMail), dann „Trennen“ und „Verbinden“.";
             }
         }
+    });
+}
+
+// Monitoring-API (Geraet + Monitoring-Fehler im Ticket): Eingaben sichern,
+// Host-Berechtigung fuer die Adresse holen (Nutzer-Klick noetig), dann meldet
+// sich der Hintergrund-Dienst probeweise an. Angezeigt wird nur ok/Fehlertext.
+function cockpitTest() {
+    const btn = document.getElementById("cockpitTest");
+    const out = document.getElementById("statusCockpit");
+    const zeige = (text) => {
+        btn.disabled = false;
+        out.textContent = text;
+    };
+    const url = document.getElementById("cockpitUrl").value.trim();
+    const scope = document.getElementById("cockpitScope").value.trim();
+    let origin = "";
+    try {
+        const u = new URL(url);
+        if (u.protocol !== "https:") {
+            throw new Error("kein https");
+        }
+        origin = u.origin;
+    } catch (err) {
+        out.textContent = "Adresse fehlt oder beginnt nicht mit https://";
+        return;
+    }
+    if (!scope) {
+        out.textContent = "Berechtigungs-Bereich fehlt.";
+        return;
+    }
+    btn.disabled = true;
+    out.textContent = "prüfe …";
+    chrome.storage.local.set({ cockpitUrl: url, cockpitScope: scope }, () => {
+        chrome.permissions.request({ origins: [origin + "/*"] }, (granted) => {
+            if (chrome.runtime.lastError || !granted) {
+                zeige("Zugriff auf " + origin + " wurde nicht erteilt.");
+                return;
+            }
+            chrome.runtime.sendMessage({ type: "ticketInfoTest" }, (res) => {
+                if (chrome.runtime.lastError || !res) {
+                    zeige("Keine Antwort vom Hintergrund-Dienst.");
+                } else if (!res.ok) {
+                    zeige("Fehlgeschlagen: " + (res.error || "unbekannter Fehler"));
+                } else {
+                    const bis = new Date(res.bis);
+                    zeige("Verbunden – Sitzung gültig bis " +
+                        (isNaN(bis.getTime()) ? "?" : bis.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })) + " Uhr.");
+                }
+            });
+        });
     });
 }
 
@@ -1686,6 +1741,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("saveKiBew").addEventListener("click", saveKiBewertung);
     document.getElementById("saveM365").addEventListener("click", saveM365);
     document.getElementById("m365Connect").addEventListener("click", m365Connect);
+    document.getElementById("cockpitTest").addEventListener("click", cockpitTest);
     document.getElementById("m365Disconnect").addEventListener("click", m365Disconnect);
     document.getElementById("m365KolReload").addEventListener("click", () => renderKolListe(true));
     document.getElementById("resetAmpel").addEventListener("click", resetAmpel);
