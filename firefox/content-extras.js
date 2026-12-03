@@ -1,5 +1,5 @@
 // Version
-// version = "1.7.2"  (Modul Ticket-Extras, klToolbox)
+// version = "1.7.4"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-03"
 // autor   = "FK"
 //
@@ -420,7 +420,7 @@
     // (Nachricht "ticketInfo"); ohne eingerichtete API oder ohne Treffer
     // bleibt die Zeile unsichtbar. Werte nur als Text, Links nur mit https://.
     const TI_ZUORDNUNG = {
-        assignedDevice: "zugewiesenes Gerät",
+        assignedDevice: "zugewiesen",
         lastLogon: "letzte Anmeldung",
         displayName: "Anzeigename",
         rdpBenutzername: "RDP-Benutzer"
@@ -476,6 +476,11 @@
             if (hatStatus) {
                 teil.appendChild(tiElement(g.online ? "online" : "offline", "", "", "__klt_ti_leise"));
             }
+            // Art der Zuordnung sichtbar zeigen (Wunsch 2026-12-03)
+            if (TI_ZUORDNUNG[g.matchedBy]) {
+                teil.appendChild(tiElement("· " + TI_ZUORDNUNG[g.matchedBy], "",
+                    "So wurde das Gerät dem Ansprechpartner zugeordnet", "__klt_ti_leise"));
+            }
             zeile.appendChild(teil);
         }
         if (zeile.childElementCount > 0) {
@@ -485,8 +490,14 @@
                 zeile.appendChild(tiElement("nicht eindeutig", "", "Mehrere Geräte passen zum Ansprechpartner", "__klt_ti_leise"));
             }
         } else if (ninja.status === "ok" && ninja.org && typeof ninja.org.url === "string" && /^https:\/\//i.test(ninja.org.url)) {
-            zeile.appendChild(tiElement("NinjaOne", ninja.org.url,
-                "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", "__klt_ti_leise"));
+            // Kein Geraet gefunden: eigene Pille mit Link auf den Kunden (Wunsch 2026-12-03)
+            const ohne = document.createElement("span");
+            ohne.className = "__klt_ti_pille";
+            ohne.appendChild(tiElement("NinjaOne Kunde", ninja.org.url,
+                "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen"));
+            ohne.appendChild(tiElement("· kein Gerät", "",
+                "Dem Ansprechpartner konnte kein Gerät zugeordnet werden", "__klt_ti_leise"));
+            zeile.appendChild(ohne);
         }
         const fehler = Number(prtg.fehler);
         // prtg.url = Link auf den Kunden im Monitoring (sobald die API ihn

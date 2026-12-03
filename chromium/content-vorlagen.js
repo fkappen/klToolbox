@@ -1,5 +1,5 @@
 // Version
-// version = "1.17.0"
+// version = "1.17.1"
 // datum   = "2026-12-03"
 // autor   = "FK"
 //
@@ -471,12 +471,23 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 }
             }
         }
+        const alle = hits.length;
         if (ccTop !== null) {
-            hits = hits.filter((h) => {
+            const oben = hits.filter((h) => {
                 const r = h.el.getBoundingClientRect();
                 return r.height === 0 || r.bottom <= ccTop + 4;
             });
+            // Die Abgrenzung darf nie ALLE Empfaenger verwerfen (Meldung
+            // 2026-12-03: Anrede blieb trotz Empfaenger leer, nicht nachstellbar):
+            // bleibt nichts uebrig, gelten alle gefundenen Empfaenger.
+            if (oben.length > 0) {
+                hits = oben;
+            }
         }
+        // Diagnose ohne Namen/Adressen: nur Zaehler und Lage
+        console.info("klToolbox Anrede: Empfaenger gefunden " + alle + ", verwendet " + hits.length +
+            ", Cc-Zeile " + (ccTop === null ? "nicht gefunden" : "bei " + Math.round(ccTop)) +
+            ", Bereich " + (root === document.body ? "ganze Seite" : "Mail-Fenster"));
         return hits.map((h) => h.name);
     }
 

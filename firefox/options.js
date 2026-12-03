@@ -1,5 +1,5 @@
 // Version
-// version = "2.10.0"
+// version = "2.11.0"
 // datum   = "2026-12-03"
 // autor   = "FK"
 //
@@ -465,6 +465,7 @@ function cockpitTest() {
                     const bis = new Date(res.bis);
                     zeige("Verbunden – Sitzung gültig bis " +
                         (isNaN(bis.getTime()) ? "?" : bis.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })) + " Uhr.");
+                    renderStatus();
                 }
             });
         });
@@ -1265,6 +1266,37 @@ function finishStatus(list, row, s) {
                     ? "verbunden als " + ((st.account && st.account.upn) || "?")
                     : "nicht verbunden (Optionen → Microsoft 365 → Verbinden)");
         }
+        // Monitoring-API (Geraet + Monitoring im Ticket): Die Adresse kommt per
+        // Import/GPO, den Zugriff darauf muss aber jeder Benutzer einmal selbst
+        // erteilen - das zeigt diese Zeile.
+        chrome.storage.local.get({ cockpitUrl: "", cockpitScope: "" }, (c) => {
+            const titel = "Gerät und Monitoring im Ticket";
+            if (!String(c.cockpitUrl || "").trim() || !String(c.cockpitScope || "").trim()) {
+                row(true, titel + ": nicht eingerichtet (optional)");
+                return;
+            }
+            let origin = "";
+            try {
+                const u = new URL(String(c.cockpitUrl).trim());
+                origin = u.protocol === "https:" ? u.origin : "";
+            } catch (err) {
+                origin = "";
+            }
+            if (!origin) {
+                row(false, titel, "Adresse ungültig (muss mit https:// beginnen)");
+                return;
+            }
+            chrome.permissions.contains({ origins: [origin + "/*"] }, (granted) => {
+                const host = new URL(origin).hostname;
+                if (chrome.runtime.lastError || !granted) {
+                    row(false, titel + ": " + host, "Zugriff NICHT erteilt (Microsoft 365 → „Zugriff erlauben und testen“)");
+                } else if (!(st.configured && st.connected && st.permission)) {
+                    row(false, titel + ": " + host, "Zugriff erteilt, aber Microsoft 365 nicht verbunden");
+                } else {
+                    row(true, titel + ": " + host, "Zugriff erteilt");
+                }
+            });
+        });
     });
 }
 
