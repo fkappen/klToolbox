@@ -1,6 +1,6 @@
 // Version
-// version = "1.15.0"
-// datum   = "2026-11-30"
+// version = "1.16.0"
+// datum   = "2026-12-01"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -498,17 +498,41 @@ chrome.storage.onChanged.addListener(function (ch, area) {
     }
 
     function buildAnrede(editor) {
+        return anredeInfo(editor).text;
+    }
+
+    // Anrede samt Angabe, ob sie sicher erkannt wurde:
+    //   { text: "Herr Stephani", sicher: true, wahl: [] }
+    // Bei unbekanntem oder geschlechtsneutralem Vornamen bzw. nur einem
+    // Namensteil ist sicher = false; wahl nennt dann die moeglichen Anreden
+    // fuer die Auswahl am Anrede-Knopf (text bleibt der neutrale volle Name).
+    function anredeInfo(editor) {
+        const fest = (text) => ({ text: text, sicher: true, wahl: [] });
+        const offen = (text, wahl) => ({
+            text: text,
+            sicher: false,
+            wahl: wahl.filter((w, i) => w && wahl.indexOf(w) === i)
+        });
         const raw = extractRecipient(editor);
         if (!raw) {
-            return "";
+            return fest("");
         }
         const du = duVorname(editor);
         if (du) {
-            return du;
+            return fest(du);
         }
-        let name = raw.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+        // Das An-Feld setzt Namen mit Komma in Anfuehrungszeichen
+        // ("Stephani, Daniel" <mail>). Ohne Entfernen wanderten sie beim
+        // Umdrehen mit: "Guten Tag Daniel" "Stephani," (Fehler 2026-12-01).
+        // Einfache Hochkommas nur am Wortrand, damit "O'Brien" ganz bleibt.
+        let name = raw
+            .replace(/["\u201e\u201c\u201d\u00ab\u00bb]/g, " ")
+            .replace(/(^|\s)'+|'+(?=\s|,|$)/g, "$1")
+            .replace(/\s*\([^)]*\)\s*/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
         if (!name) {
-            return "";
+            return fest("");
         }
         // Manche Empfaenger stehen als "Nachname, Vorname" im An-Feld
         // ("Lagemann, Alexa"). Ohne Umdrehen waere "Lagemann," der Vorname -
@@ -519,7 +543,9 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         }
         const tokens = name.split(/\s+/).filter((t) => !/^(dr|prof|dipl|mag|med)\.?$/i.test(t));
         if (tokens.length < 2) {
-            return name;
+            // nur ein Namensteil: Vor- oder Nachname? -> auswaehlen lassen
+            const einer = tokens[0] || name;
+            return offen(name, ["Herr " + einer, "Frau " + einer, name]);
         }
         const vorname = normalizeVorname(tokens[0]);
         // Doppelnamen richten sich nach dem ersten Bestandteil:
@@ -528,30 +554,103 @@ chrome.storage.onChanged.addListener(function (ch, area) {
             ? [vorname, vorname.split("-")[0]]
             : [vorname];
         const nachname = tokens[tokens.length - 1];
-        // Eigene Einträge zuerst - sie sollen die eingebauten Listen schlagen
+        const wahl = ["Herr " + nachname, "Frau " + nachname, name];
+        // Ohne Komma ist bei zwei Namensteilen auch die Reihenfolge offen
+        // ("Stephani Daniel"): den ersten Teil zusaetzlich als Nachnamen anbieten
+        if (!komma && tokens.length === 2) {
+            wahl.push("Herr " + tokens[0], "Frau " + tokens[0]);
+        }
+        // Eigene Einträge zuerst - sie sollen die eingebauten Listen schlagen.
+        // Selbst als neutral eingetragen = bewusste Entscheidung, keine Auswahl.
         if (kandidaten.some((k) => eigenN.has(k))) {
-            return name;
+            return fest(name);
         }
         for (const k of kandidaten) {
             if (eigenW.has(k)) {
-                return "Frau " + nachname;
+                return fest("Frau " + nachname);
             }
             if (eigenM.has(k)) {
-                return "Herr " + nachname;
+                return fest("Herr " + nachname);
             }
         }
         if (kandidaten.some((k) => VORNAMEN_UNISEX.has(k))) {
-            return name;
+            return offen(name, wahl);
         }
         for (const k of kandidaten) {
             if (VORNAMEN_W.has(k)) {
-                return "Frau " + nachname;
+                return fest("Frau " + nachname);
             }
             if (VORNAMEN_M.has(k)) {
-                return "Herr " + nachname;
+                return fest("Herr " + nachname);
             }
         }
-        return name;
+        return offen(name, wahl);
+    }
+
+    // Kleine Auswahl am Anrede-Knopf, wenn die Anrede nicht sicher erkannt
+    // wurde. Nutzt das Vorlagen-Panel (Aussehen, Position, closePanel).
+    function openAnredeWahl(anchor, info) {
+        closePanel();
+        panelOpen = true;
+
+        const panel = document.createElement("div");
+        panel.id = "__vorlagen_panel";
+        panel.className = "anrede";
+
+        const head = document.createElement("div");
+        head.className = "vp-head";
+        head.textContent = "Anrede wählen";
+
+        const list = document.createElement("div");
+        list.className = "vp-list";
+        const gruss = tagesGruss();
+        for (const w of info.wahl) {
+            const item = document.createElement("div");
+            item.className = "vp-item";
+            const zeile = document.createElement("div");
+            zeile.className = "vp-item-name";
+            zeile.textContent = gruss + " " + w + ",";
+            item.appendChild(zeile);
+            // mousedown statt click, damit der Editor-Fokus/die Selektion erhalten bleibt
+            item.addEventListener("mousedown", (e) => {
+                e.preventDefault();
+                closePanel();
+                insertTemplate(gruss + " " + w + ",\n\n");
+            });
+            list.appendChild(item);
+        }
+
+        panel.appendChild(head);
+        panel.appendChild(list);
+        document.documentElement.appendChild(panel);
+        positionPanel(panel, anchor);
+
+        const onKey = (e) => {
+            if (e.key === "Escape") {
+                document.removeEventListener("keydown", onKey, true);
+                if (panel.isConnected) {
+                    // Esc soll nur die Auswahl schliessen, nicht das Mail-Fenster
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closePanel();
+                }
+            }
+        };
+        document.addEventListener("keydown", onKey, true);
+
+        setTimeout(() => {
+            const onDocClick = (e) => {
+                const t = e.target;
+                const onButton = t && t.closest && t.closest(".__vorlagen_tbtn");
+                if (!panel.isConnected) {
+                    document.removeEventListener("mousedown", onDocClick, true);
+                } else if (!panel.contains(t) && !onButton) {
+                    closePanel();
+                    document.removeEventListener("mousedown", onDocClick, true);
+                }
+            };
+            document.addEventListener("mousedown", onDocClick, true);
+        }, 0);
     }
 
     function insertTemplate(rawText) {
@@ -935,13 +1034,26 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 const aBtn = document.createElement("button");
                 aBtn.type = "button";
                 aBtn.className = "__vorlagen_tbtn __anrede_tbtn";
-                aBtn.title = "Nur die Anrede einfügen – Tageszeit und Empfänger werden automatisch eingesetzt";
+                aBtn.title = "Nur die Anrede einfügen – Tageszeit und Empfänger werden automatisch eingesetzt; ist der Name nicht eindeutig, erscheint eine Auswahl";
                 klIconText(aBtn, "hand", "Anrede");
                 aBtn.__editor = t.editor || null;
                 aBtn.addEventListener("mousedown", (e) => e.preventDefault()); // Fokus im Editor lassen
                 aBtn.addEventListener("click", () => {
+                    // zweiter Klick schliesst die Auswahl wieder
+                    const auswahlOffen = !!document.querySelector("#__vorlagen_panel.anrede");
+                    closePanel();
+                    if (auswahlOffen) {
+                        return;
+                    }
                     panelEditor = aBtn.__editor || panelEditor;
-                    insertTemplate("{gruss} {anrede},\n\n");
+                    ladeVornamen().then(() => {
+                        const info = anredeInfo(panelEditor);
+                        if (info.sicher || info.wahl.length < 2) {
+                            insertTemplate("{gruss} {anrede},\n\n");
+                        } else {
+                            openAnredeWahl(aBtn, info);
+                        }
+                    });
                 });
                 t.bar.appendChild(aBtn);
             } else if (ft.ftAnrede === false && anrBtn) {

@@ -62,6 +62,7 @@
         a { color: var(--text-link); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
         a:hover { border-bottom-color: var(--bar-strip-fill); }
     </style>
+    <link rel="stylesheet" href="seitenmenue.css">
 </head>
 <body>
     <h1><img class="brand-mark brand-light" src="icon32.png" alt=""><img class="brand-mark brand-dark" src="icon32.png" alt=""><span id="brandTitle">klToolbox – Hilfe</span></h1>
@@ -192,7 +193,7 @@
     <p>Button <b>„📋 Vorlagen“</b> im „Email senden“-Fenster <i>und</i> am Eintrags-Editor (neben „Speichern“) — mit <b>getrennten Listen</b>: Mail-Vorlagen und Eintrags-Vorlagen werden in den Optionen jeweils separat gepflegt. Eingefügt wird vor der Signatur bzw. an der Cursor-Position.</p>
     <div class="tip"><b>Anrede-Erkennung:</b> Hinterlegt sind rund 10.000 Vornamen — die häufigsten aus amtlichen Bevölkerungs- und Geburtenstatistiken (Deutschland, Österreich, Schweiz, Polen, Belgien, Frankreich, Schweden, England) inklusive der dort verbreiteten türkischen, arabischen, südosteuropäischen und osteuropäischen Namen. Die Zuordnung folgt den Zahlen: Ein Name gilt nur dann als weiblich oder männlich, wenn er in den Statistiken zu mindestens 92 % so vergeben wird. Namen, deren Geschlecht je nach Sprache wechselt (Kim, Luca, Toni, Nikola, Deniz …), führen absichtlich zur neutralen Anrede — falsch wäre schlimmer als neutral. Akzente und Sonderzeichen spielen keine Rolle (José, Łukasz, Zoë). Fehlt ein Name oder wird er falsch zugeordnet, lässt er sich unter Optionen → Ticket-Vorlagen → „Anrede-Erkennung“ selbst nachtragen; <b>eigene Einträge haben Vorrang</b> vor den eingebauten Listen.</div>
 
-    <p>Daneben liegt <b>„👋 Anrede“</b>: fügt <i>nur</i> die Grußformel ein, also z. B. „Guten Morgen Frau Marquardt,“ — Tageszeit und Empfänger werden wie bei den Platzhaltern unten automatisch eingesetzt. Praktisch, wenn der Text frei geschrieben wird und man sich nur die Anrede sparen möchte. Abschaltbar unter „Ticketsystem-Funktionen einzeln“.</p>
+    <p>Daneben liegt <b>„👋 Anrede“</b>: fügt <i>nur</i> die Grußformel ein, also z. B. „Guten Morgen Frau Marquardt,“ — Tageszeit und Empfänger werden wie bei den Platzhaltern unten automatisch eingesetzt. Praktisch, wenn der Text frei geschrieben wird und man sich nur die Anrede sparen möchte. Lässt sich der Name nicht eindeutig zuordnen (unbekannter oder geschlechtsneutraler Vorname, nur ein Namensteil), erscheint am Knopf eine kleine Auswahl, z. B. „Herr Berger“, „Frau Berger“ oder „Kim Berger“. Abschaltbar unter „Ticketsystem-Funktionen einzeln“.</p>
     <table>
         <tr><th>Platzhalter</th><th>Wird ersetzt durch</th></tr>
         <tr><td><code>{gruss}</code></td><td>„Guten Morgen“ (bis 11 Uhr), „Guten Tag“ (bis 18 Uhr), „Guten Abend“</td></tr>
@@ -311,6 +312,7 @@
         <tr><td>Wartezeit wirkt zu kurz</td><td>Basis ist der älteste <i>sichtbare</i> Eintrag — bei gefiltertem oder teilgeladenem Verlauf fehlt der Anfang.</td></tr>
     </table>
 
+    <script src="seitenmenue.js"></script>
     <script src="help.js"></script>
 </body>
 </html>

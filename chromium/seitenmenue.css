@@ -1,0 +1,96 @@
+/* Version 1.0.0 - 2026-12-01 - FK
+   Seitenmenue fuer Optionen und Hilfe (aufgebaut von seitenmenue.js aus den
+   Ueberschriften der Seite). Breites Fenster: feste Spalte links neben dem
+   Inhalt. Schmales Fenster: Leiste oben, die beim Scrollen stehen bleibt.
+   Farben: Tokens der Hilfe-Seite, sonst die --klt-*-Variablen der Optionen. */
+
+.klt-menue {
+    --m-akzent: var(--text-heading, var(--klt-p, #46626F));
+    --m-text: var(--text-body, #26323a);
+    --m-leise: color-mix(in srgb, var(--m-text) 74%, transparent);
+    --m-flaeche: var(--surface-tint, #f1f5f7);
+    --m-linie: var(--line-hairline, #dde3e6);
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--m-text);
+    box-sizing: border-box;
+}
+.klt-menue * { box-sizing: border-box; }
+.klt-menue input[type=search] {
+    width: 100%;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--line-default, #ccc);
+    border-radius: 999px;
+    background: var(--surface-card, #fff);
+    color: inherit;
+    font: inherit;
+}
+.klt-menue a {
+    display: block;
+    padding: 5px 10px;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0 6px 6px 0;
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.klt-menue a.sub { padding: 3px 10px 3px 22px; font-weight: 400; font-size: 13px; color: var(--m-leise); }
+.klt-menue a:hover { background: var(--m-flaeche); color: var(--m-akzent); }
+.klt-menue a.aktiv { border-left-color: var(--m-akzent); background: var(--m-flaeche); color: var(--m-akzent); }
+.klt-menue .klt-menue-leer { padding: 8px 10px; color: var(--m-leise); font-size: 13px; }
+.klt-menue [hidden] { display: none; }
+
+/* Sprungziele nicht unter die Fensterkante bzw. die Leiste schieben */
+body.klt-hat-menue h2, body.klt-hat-menue h3, body.klt-hat-menue fieldset { scroll-margin-top: 16px; }
+
+/* ---- breit: Spalte links, Menue und Inhalt zusammen mittig */
+@media (min-width: 1040px) {
+    body.klt-hat-menue {
+        --klt-menue-x: max(16px, calc(50vw - 16px - (248px + var(--klt-menue-inhalt, 760px)) / 2));
+        margin-left: calc(var(--klt-menue-x) + 248px);
+        margin-right: auto;
+    }
+    .klt-menue {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: var(--klt-menue-x);
+        width: 232px;
+        padding: 40px 0 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .klt-menue .klt-menue-liste { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+}
+
+/* ---- schmal: Leiste oben, Eintraege waagerecht scrollbar, ohne Unterpunkte */
+@media (max-width: 1039.98px) {
+    .klt-menue {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 -16px 8px;
+        padding: 8px 16px;
+        background: var(--surface-page, #fafcfd);
+        border-bottom: 1px solid var(--m-linie);
+    }
+    .klt-menue input[type=search] { flex: 0 0 140px; }
+    .klt-menue .klt-menue-liste { display: flex; gap: 4px; overflow-x: auto; min-width: 0; }
+    .klt-menue a { border-left: 0; border-radius: 999px; padding: 5px 12px; flex: 0 0 auto; }
+    .klt-menue a.sub { display: none; }
+    body.klt-hat-menue h2, body.klt-hat-menue h3, body.klt-hat-menue fieldset { scroll-margin-top: 64px; }
+}
+
+@media print {
+    .klt-menue { display: none; }
+    body.klt-hat-menue { margin-left: auto; }
+}

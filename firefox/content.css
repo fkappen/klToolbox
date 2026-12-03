@@ -1,4 +1,4 @@
-/* Version 3.5.0 - 2026-11-30 - FK
+/* Version 3.6.0 - 2026-12-01 - FK
    Module im Ticketsystem (Vorlagen, Termin, Anfahrt, Makros, Zusatzfunktionen)
    im selben Design wie das Popup: Tokens, Dosis, Pillen, Balken-Motiv,
    heller und dunkler Modus, Lucide statt Emoji.
@@ -220,6 +220,9 @@ html[data-klt-theme="dark"] .klt-scope { color-scheme: dark; }
     display: flex;
     flex-direction: column;
 }
+/* Auswahl am Anrede-Knopf: schmaler, ohne Suchfeld */
+#__vorlagen_panel.anrede { width: 280px; }
+#__vorlagen_panel.anrede .vp-list { padding-top: 8px; }
 #__vorlagen_panel .vp-gear {
     display: inline-flex;
     cursor: pointer;
