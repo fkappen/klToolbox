@@ -87,7 +87,9 @@ const FT_DEFAULTS = {
     ftRoulette: true,
     ftRouletteNurFrei: true,
     ftDu: true,
-    ftCockpit: true
+    ftCockpit: true,
+    // neu in 3.62.0 - neue Ticket-Leiste, bis zum Test im Alltag aus
+    ftTicketLeisteV2: false
 };
 
 // Wartezeit-Ampel: vier Stufen (gruen -> gelb -> rot -> lila). Schwellwerte

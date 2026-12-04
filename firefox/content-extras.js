@@ -1,5 +1,5 @@
 // Version
-// version = "1.12.0"  (Modul Ticket-Extras, klToolbox)
+// version = "1.15.0"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -19,6 +19,9 @@
 //                   Mail-Fenster nutzt sie)
 //   ftCockpit     - Zeile unter dem Ansprechpartner: Geraet und Monitoring-
 //                   Fehler des Kunden (nur mit eingerichteter Monitoring-API)
+//   ftTicketLeisteV2 - neue Ticket-Leiste (Design-Handoff 2026-12-04): Systeme
+//                   des Kunden als Chips mit Zustand, Aktionen daneben,
+//                   bei wenig Platz kompakt. Standard aus; aus = alte Leiste.
 // Ausserdem beantwortet es die Popup-Anfrage "ticketKontext" (Kunde und
 // Ticketnummer der offenen Ticketansicht).
 //
@@ -43,6 +46,7 @@
         ftRoulette: true,
         ftDu: true,
         ftCockpit: true,
+        ftTicketLeisteV2: false,
         // nur zum Mitbekommen von Aenderungen (Knopf neu zeichnen)
         duKontakte: [],
         // Topf: nur Tickets ohne Bearbeiter (Standard, Vorgabe Felix 2026-11-30);
@@ -490,6 +494,9 @@
         if (p) {
             const anker = p.__kltAnker || true;
             p.remove();
+            if (anker !== true && anker.hasAttribute && anker.hasAttribute("aria-expanded")) {
+                anker.setAttribute("aria-expanded", "false");
+            }
             return anker;
         }
         return null;
@@ -507,6 +514,110 @@
             k.className = "__klt_ti_kopf";
             k.textContent = String(e.kopf);
             return k;
+        }
+        // Kopf der Liste: { haupt: { icon, text, sub, punkt } }
+        if (e.haupt) {
+            const h = document.createElement("div");
+            h.className = "__klt_ti_haupt";
+            const ic = document.createElement("span");
+            ic.className = "__klt_ti_haupt_ic";
+            const svg = klIcon(e.haupt.icon, 17);
+            if (svg) {
+                svg.setAttribute("class", "klt-ico");
+                ic.appendChild(svg);
+            }
+            h.appendChild(ic);
+            const tx = document.createElement("div");
+            const b1 = document.createElement("b");
+            b1.textContent = String(e.haupt.text);
+            tx.appendChild(b1);
+            if (e.haupt.sub) {
+                const s = document.createElement("small");
+                if (typeof e.haupt.punkt === "boolean") {
+                    s.appendChild(tiPunkt(e.haupt.punkt));
+                }
+                s.appendChild(document.createTextNode(String(e.haupt.sub)));
+                tx.appendChild(s);
+            }
+            h.appendChild(tx);
+            return h;
+        }
+        // Zahlen-Kacheln: { kacheln: [{ n, text, ton }] }
+        if (Array.isArray(e.kacheln)) {
+            const k = document.createElement("div");
+            k.className = "__klt_ti_kacheln";
+            for (const x of e.kacheln) {
+                const c = document.createElement("div");
+                c.className = "__klt_ti_kachel";
+                if (x.ton) {
+                    c.dataset.ton = x.ton;
+                }
+                const n = document.createElement("b");
+                n.textContent = String(x.n);
+                c.appendChild(n);
+                const s = document.createElement("span");
+                s.textContent = String(x.text);
+                c.appendChild(s);
+                k.appendChild(c);
+            }
+            return k;
+        }
+        if (e.hinweis) {
+            const k = document.createElement("div");
+            k.className = "__klt_ti_leer";
+            k.textContent = String(e.hinweis);
+            return k;
+        }
+        // System-Zeile der Fernwartung: { host: true, punkt, text, leise, url, fern }
+        if (e.host === true) {
+            const r = document.createElement("div");
+            r.className = "__klt_ti_host" + (e.punkt === false ? " aus" : "");
+            r.dataset.name = String(e.text).toLowerCase();
+            r.appendChild(tiPunkt(e.punkt === true));
+            const n = document.createElement("span");
+            n.className = "__klt_ti_hname";
+            n.textContent = String(e.text);
+            n.title = String(e.text);
+            r.appendChild(n);
+            if (e.leise) {
+                r.appendChild(tiLeise(e.leise));
+            }
+            const ib = (icon, titel, aktion, leise) => {
+                const k = document.createElement("button");
+                k.type = "button";
+                k.className = "__klt_ti_ibtn" + (leise ? " leise" : "");
+                klIconText(k, icon, "", 14);
+                k.title = titel;
+                k.setAttribute("aria-label", titel);
+                k.addEventListener("click", () => aktion(k));
+                r.appendChild(k);
+            };
+            if (tiHttps(e.fern)) {
+                ib("headset", "Fernwartung starten: " + String(e.text), () => {
+                    schliesseTiMenu();
+                    tiOeffnen(e.fern);
+                });
+            }
+            if (tiHttps(e.url)) {
+                ib("external-link", "In NinjaOne öffnen: " + String(e.text), () => {
+                    schliesseTiMenu();
+                    tiOeffnen(e.url);
+                });
+            }
+            ib("copy", "Namen kopieren: " + String(e.text), (k) => {
+                kopiere(String(e.text)).then(() => true, (err) => {
+                    console.warn("klToolbox: Kopieren fehlgeschlagen:", err);
+                    return false;
+                }).then((ok) => {
+                    klIconText(k, ok ? "check" : "x", "", 14);
+                    setTimeout(() => {
+                        if (k.isConnected) {
+                            klIconText(k, "copy", "", 14);
+                        }
+                    }, 1500);
+                });
+            }, true);
+            return r;
         }
         const b = document.createElement("button");
         b.type = "button";
@@ -535,9 +646,28 @@
         }
         const name = document.createElement("span");
         name.textContent = String(e.text);
+        if (e.unter) {
+            // zweite Zeile unter dem Namen (Leiste V2: Sensor / Geraet)
+            name.className = "__klt_ti_name";
+            const u = document.createElement("span");
+            u.className = "__klt_ti_unter";
+            u.textContent = String(e.unter);
+            name.appendChild(u);
+            b.classList.add("__klt_ti_zwei");
+        }
+        if (e.ton) {
+            b.dataset.ton = String(e.ton);
+        }
         b.appendChild(name);
         if (e.leise) {
             b.appendChild(tiLeise(e.leise));
+        }
+        if (e.extern === true) {
+            const ext = klIcon("external-link", 13);
+            if (ext) {
+                ext.setAttribute("class", "klt-ico __klt_ti_ext");
+                b.appendChild(ext);
+            }
         }
         if (e.titel) {
             b.title = String(e.titel);
@@ -546,6 +676,11 @@
             b.addEventListener("click", () => {
                 schliesseTiMenu();
                 tiOeffnen(e.url);
+            });
+        } else if (typeof e.aktion === "function") {
+            b.addEventListener("click", () => {
+                schliesseTiMenu();
+                e.aktion();
             });
         } else {
             b.disabled = true;
@@ -571,20 +706,90 @@
         return reihe;
     }
 
-    // Liste an einem Leisten-Knopf
-    function zeigeTiMenu(anchor, eintraege, fuss) {
+    // Liste an einem Leisten-Knopf. opt (Leiste V2): { v2, breite (xs/s/m/l),
+    // filter (Suchfeld ueber den System-Zeilen), fussKnopf { text, url },
+    // fokus (ersten Eintrag fokussieren - beim Oeffnen per Tastatur) }
+    function zeigeTiMenu(anchor, eintraege, fuss, opt) {
         // zweiter Klick auf denselben Knopf schliesst nur
         if (schliesseTiMenu() === anchor) {
             return;
         }
+        const o = opt || {};
         const panel = document.createElement("div");
         panel.id = "__klt_ti_menu";
-        panel.className = "klt-panel klt-scope";
+        panel.className = "klt-panel klt-scope" + (o.v2 ? " __klt_v2" : "");
+        if (o.breite) {
+            panel.dataset.breite = String(o.breite);
+        }
         panel.__kltAnker = anchor;
+        let feld = null;
+        if (o.filter) {
+            const rahmen = document.createElement("label");
+            rahmen.className = "__klt_ti_filter";
+            const lupe = klIcon("search", 14);
+            if (lupe) {
+                lupe.setAttribute("class", "klt-ico");
+                rahmen.appendChild(lupe);
+            }
+            feld = document.createElement("input");
+            feld.type = "text";
+            feld.placeholder = "System filtern";
+            feld.setAttribute("aria-label", "System filtern");
+            feld.setAttribute("autocomplete", "off");
+            feld.spellcheck = false;
+            rahmen.appendChild(feld);
+            panel.appendChild(rahmen);
+        }
         for (const e of eintraege) {
             panel.appendChild(tiZeile(e));
         }
-        if (fuss) {
+        if (feld) {
+            const leer = tiZeile({ hinweis: "Keine Treffer" });
+            leer.hidden = true;
+            panel.appendChild(leer);
+            feld.addEventListener("input", () => {
+                const q = feld.value.trim().toLowerCase();
+                let kopf = null;
+                let n = 0;
+                let treffer = 0;
+                for (const k of Array.from(panel.children)) {
+                    if (k.classList.contains("__klt_ti_kopf")) {
+                        if (kopf) {
+                            kopf.hidden = n === 0;
+                        }
+                        kopf = k;
+                        n = 0;
+                    } else if (k.classList.contains("__klt_ti_host")) {
+                        const da = !q || (k.dataset.name || "").indexOf(q) >= 0;
+                        k.hidden = !da;
+                        if (da) {
+                            n++;
+                            treffer++;
+                        }
+                    }
+                }
+                if (kopf) {
+                    kopf.hidden = n === 0;
+                }
+                leer.hidden = treffer > 0;
+            });
+        }
+        if (o.fussKnopf && tiHttps(o.fussKnopf.url)) {
+            const f = document.createElement("div");
+            f.className = "__klt_ti_fuss";
+            const s = document.createElement("span");
+            s.textContent = fuss ? String(fuss) : "";
+            f.appendChild(s);
+            const k = document.createElement("button");
+            k.type = "button";
+            klIconText(k, "external-link", String(o.fussKnopf.text), 12, true);
+            k.addEventListener("click", () => {
+                schliesseTiMenu();
+                tiOeffnen(o.fussKnopf.url);
+            });
+            f.appendChild(k);
+            panel.appendChild(f);
+        } else if (fuss) {
             const hint = document.createElement("div");
             hint.className = "klt-foot";
             hint.textContent = fuss;
@@ -601,7 +806,64 @@
             panel.style.bottom = (window.innerHeight - r.top + 6) + "px";
             panel.style.maxHeight = Math.max(160, r.top - 20) + "px";
         }
+        if (anchor.hasAttribute && anchor.hasAttribute("aria-expanded")) {
+            anchor.setAttribute("aria-expanded", "true");
+        }
+        if (feld) {
+            feld.focus();
+        } else if (o.fokus) {
+            const erster = panel.querySelector("button:not(:disabled)");
+            if (erster) {
+                erster.focus();
+            }
+        }
     }
+
+    // Tastatur in der offenen Liste: Esc schliesst (und nur die Liste, nicht
+    // das Ticketfenster dahinter - deshalb am window, vor der Seite), Pfeile
+    // und Pos1/Ende bewegen den Fokus.
+    window.addEventListener("keydown", (e) => {
+        const p = document.getElementById("__klt_ti_menu");
+        if (!p) {
+            return;
+        }
+        if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            const a = p.__kltAnker;
+            schliesseTiMenu();
+            if (a && a.isConnected && a.focus) {
+                a.focus();
+            }
+            return;
+        }
+        const hier = document.activeElement;
+        if (!hier || !p.contains(hier)) {
+            return;
+        }
+        const imFeld = hier.tagName === "INPUT";
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && (imFeld || (e.key !== "Home" && e.key !== "End"))) {
+            return;
+        }
+        const f = Array.from(p.querySelectorAll("button, input"))
+            .filter((n) => !n.disabled && n.getClientRects().length > 0);
+        if (f.length === 0) {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        let i = f.indexOf(hier);
+        if (e.key === "Home") {
+            i = 0;
+        } else if (e.key === "End") {
+            i = f.length - 1;
+        } else if (e.key === "ArrowDown") {
+            i = i < 0 ? 0 : (i + 1) % f.length;
+        } else {
+            i = i <= 0 ? f.length - 1 : i - 1;
+        }
+        f[i].focus();
+    }, true);
 
     document.addEventListener("mousedown", (e) => {
         const p = document.getElementById("__klt_ti_menu");
@@ -625,6 +887,78 @@
         }
         b.addEventListener("click", () => zeigeTiMenu(b, eintraege, fuss));
         return b;
+    }
+
+    // ----- Leiste V2: Chip mit Zustand. o = { url | liste (+ fuss, menu) |
+    // aktion, zusatz: [Elemente], bleibt (Text auch kompakt zeigen),
+    // klasse, aria }
+    function tiChip(icon, text, titel, o) {
+        o = o || {};
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "__klt_ti_btn __klt_tb_chip" + (o.klasse ? " " + o.klasse : "");
+        const svg = klIcon(icon, 14);
+        if (svg) {
+            svg.setAttribute("class", "klt-ico");
+            b.appendChild(svg);
+        }
+        const l = document.createElement("span");
+        l.className = "__klt_tb_text" + (o.bleibt ? " bleibt" : "");
+        l.textContent = String(text);
+        b.appendChild(l);
+        for (const z of (o.zusatz || [])) {
+            b.appendChild(z);
+        }
+        if (titel) {
+            b.title = titel;
+        }
+        b.setAttribute("aria-label", o.aria || String(text));
+        if (Array.isArray(o.liste)) {
+            b.classList.add("__klt_ti_mehr");
+            b.setAttribute("aria-haspopup", "true");
+            b.setAttribute("aria-expanded", "false");
+            const pfeil = klIcon("chevron-down", 13);
+            if (pfeil) {
+                pfeil.setAttribute("class", "klt-ico __klt_ti_pfeil");
+                b.appendChild(pfeil);
+            }
+            b.addEventListener("click", () => zeigeTiMenu(b, o.liste, o.fuss, o.menu));
+            b.addEventListener("keydown", (e) => {
+                if (e.key !== "ArrowDown") {
+                    return;
+                }
+                e.preventDefault();
+                const p = document.getElementById("__klt_ti_menu");
+                if (!p || p.__kltAnker !== b) {
+                    zeigeTiMenu(b, o.liste, o.fuss, Object.assign({}, o.menu, { fokus: true }));
+                }
+            });
+        } else if (tiHttps(o.url)) {
+            b.addEventListener("click", () => tiOeffnen(o.url));
+        } else if (typeof o.aktion === "function") {
+            b.addEventListener("click", o.aktion);
+        } else {
+            b.classList.add("__klt_ti_ohne");
+        }
+        return b;
+    }
+
+    // Zaehler-Pille am Chip: ton = ok | warn | error | neutral
+    function tiZahl(ton, text, icon) {
+        const z = document.createElement("span");
+        z.className = "__klt_tb_zahl";
+        z.dataset.ton = ton;
+        if (icon) {
+            const svg = klIcon(icon, 10);
+            if (svg) {
+                svg.setAttribute("class", "klt-ico");
+                z.appendChild(svg);
+            }
+        } else if (ton === "ok") {
+            z.appendChild(tiPunkt(true));
+        }
+        z.appendChild(document.createTextNode(String(text)));
+        return z;
     }
 
     function tiText(wert) {
@@ -662,6 +996,8 @@
     function zeigeTicketInfo(zeile, data) {
         zeile.textContent = "";
         schliesseTiMenu();
+        // neue Leiste (ftTicketLeisteV2): gleiche Daten, Anzeige als Chips
+        const v2 = !!zeile.closest(".__klt_tb");
         const ninja = (data && typeof data.ninja === "object" && data.ninja) || {};
         const prtg = (data && typeof data.prtg === "object" && data.prtg) || {};
         const cipp = (data && typeof data.cipp === "object" && data.cipp) || {};
@@ -701,7 +1037,8 @@
                 titel: ["RDS-Sitzung des Ansprechpartners", client ? "Client: " + client : "", tiText(sitzung.clientIp),
                     stand ? "Stand " + stand + (rds.alt === true ? " (veraltet)" : "") : ""].filter((x) => x).join("\n"),
                 url: sitzung.url,
-                fern: sitzung.remoteUrl
+                fern: sitzung.remoteUrl,
+                art: "sitzung"
             });
             if (stand) {
                 unsicher = [unsicher, "RDS-Sitzung: Stand " + stand + (rds.alt === true ? " – veraltet" : "")].filter((x) => x).join(" · ");
@@ -725,7 +1062,8 @@
                 leise: kurz.join(" · "),
                 titel: tiGeraetInfo(g).join("\n"),
                 url: g.url,
-                fern: g.remoteUrl
+                fern: g.remoteUrl,
+                art: "geraet"
             });
         }
         if (server.length > 0) {
@@ -738,7 +1076,8 @@
                     leise: typeof s.online === "boolean" ? (s.online ? "online" : "offline") : "",
                     titel: tiGeraetInfo(s).join("\n"),
                     url: s.url,
-                    fern: s.remoteUrl
+                    fern: s.remoteUrl,
+                    art: "server"
                 });
             }
         }
@@ -746,7 +1085,57 @@
             nListe.push({ icon: "building-2", text: "Kunde in NinjaOne", titel: "Geräteübersicht des Kunden", url: orgUrl });
         }
         const nZiele = tiZiele(nListe);
-        if (geraete.length === 1) {
+        if (v2) {
+            const g1 = geraete.length === 1 ? geraete[0] : null;
+            const zweifel = (typeof ninja.initials === "string" && ninja.initials) || ninja.ambiguous === true;
+            let name = "";
+            let icon = "monitor";
+            let punkt = null;
+            let titel = "";
+            if (g1) {
+                name = g1.name;
+                punkt = typeof g1.online === "boolean" ? g1.online : null;
+                titel = tiGeraetInfo(g1).concat(sitzungKurz ? ["RDS-Sitzung auf " + sitzung.host] : []).join("\n");
+            } else if (geraete.length > 1) {
+                name = geraete.length + " Geräte";
+                punkt = geraete.some((g) => g.online === true);
+                titel = "Geräte des Ansprechpartners anzeigen";
+            } else if (sitzung) {
+                name = tiText(sitzung.clientName) || sitzung.host;
+                titel = "RDS-Sitzung des Ansprechpartners auf " + sitzung.host;
+            } else if (nZiele > 0) {
+                name = "NinjaOne";
+                icon = "building-2";
+                titel = "Kein Gerät zum Ansprechpartner gefunden – " +
+                    (nZiele > 1 ? "Server und Kunde in NinjaOne" : "Kunde in NinjaOne öffnen");
+            }
+            if (name) {
+                const zusatz = [];
+                if (punkt !== null) {
+                    zusatz.push(tiPunkt(punkt));
+                }
+                if (sitzungKurz && name !== sitzung.host) {
+                    zusatz.push(tiLeise(sitzungKurz));
+                } else if (zweifel) {
+                    zusatz.push(tiLeise("?"));
+                }
+                const o = {
+                    zusatz: zusatz,
+                    bleibt: true,
+                    aria: [name, punkt === null ? "" : (punkt ? "online" : "offline")].filter((x) => x).join(", ")
+                };
+                if (nZiele > 1) {
+                    o.liste = (g1 ? [{ haupt: { icon: "monitor", text: g1.name, sub: tiGeraetInfo(g1).join(" · "), punkt: punkt === null ? undefined : punkt } }] : [])
+                        .concat(nListe);
+                    o.fuss = unsicher || (geraete.length === 0 && !sitzung ? "Kein Gerät zum Ansprechpartner gefunden." : "");
+                    o.menu = { v2: true, breite: "m" };
+                } else {
+                    const einzel = nListe.filter((e) => tiHttps(e.url))[0];
+                    o.url = einzel ? einzel.url : "";
+                }
+                zeile.appendChild(tiChip(icon, name, [titel, unsicher].filter((x) => x).join("\n"), o));
+            }
+        } else if (geraete.length === 1) {
             const g = geraete[0];
             const info = tiGeraetInfo(g);
             if (sitzungKurz) {
@@ -794,9 +1183,103 @@
                 "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", orgUrl));
         }
 
+        // --- Fernwartung: eigener Knopf mit allen Systemen, zu denen die API
+        // einen Direktlink liefert (Wunsch 2026-12-04) ---
+        const fListe = nListe.filter((e) => tiHttps(e.fern)).map((e) => ({
+            punkt: e.punkt, icon: e.icon, text: e.text, leise: e.leise, titel: "Fernwartung starten: " + e.text, url: e.fern
+        }));
+        if (v2) {
+            // je System einmal; ob es online ist, sagt der Geraete-Eintrag
+            // (der Punkt der RDS-Sitzung meint die Sitzung, nicht den Server)
+            const gesehen = {};
+            const hosts = [];
+            for (const e of nListe) {
+                const k = String(e.text).toLowerCase();
+                if (!tiHttps(e.fern) || gesehen[k]) {
+                    continue;
+                }
+                gesehen[k] = true;
+                let punkt = e.punkt;
+                if (e.art === "sitzung") {
+                    const zw = nListe.filter((x) => x.art && x.art !== "sitzung" && String(x.text).toLowerCase() === k)[0];
+                    punkt = zw ? zw.punkt : undefined;
+                }
+                hosts.push({ art: e.art, text: e.text, punkt: punkt, url: e.url, fern: e.fern });
+            }
+            const gruppe = (e) => (e.art !== "server" ? "Ansprechpartner" : (/RDS\d*$/i.test(String(e.text)) ? "Terminalserver" : "Server"));
+            const online = hosts.filter((e) => e.punkt === true).length;
+            const bekannt = hosts.some((e) => typeof e.punkt === "boolean");
+            const zahl = !bekannt ? tiZahl("neutral", hosts.length)
+                : (online === hosts.length ? tiZahl("ok", hosts.length) : tiZahl("warn", online + "/" + hosts.length));
+            const aria = "Fernwartung, " + (bekannt ? online + " von " + hosts.length + " Systemen online" : hosts.length + " Systeme");
+            if (hosts.length === 1) {
+                zeile.appendChild(tiChip("headset", "Fernwartung", "Fernwartung starten: " + hosts[0].text,
+                    { url: hosts[0].fern, zusatz: [zahl], aria: aria }));
+            } else if (hosts.length > 1) {
+                const hListe = [];
+                for (const gname of ["Ansprechpartner", "Terminalserver", "Server"]) {
+                    const teil = hosts.filter((e) => gruppe(e) === gname)
+                        .sort((a, b) => String(a.text).localeCompare(String(b.text), "de"));
+                    if (teil.length > 0) {
+                        hListe.push({ kopf: gname });
+                    }
+                    for (const e of teil) {
+                        hListe.push({
+                            host: true,
+                            punkt: e.punkt,
+                            text: e.text,
+                            leise: typeof e.punkt === "boolean" ? (e.punkt ? "online" : "offline") : "",
+                            url: e.url,
+                            fern: e.fern
+                        });
+                    }
+                }
+                zeile.appendChild(tiChip("headset", "Fernwartung", "Fernwartung zu einem System des Kunden starten", {
+                    liste: hListe,
+                    zusatz: [zahl],
+                    aria: aria,
+                    fuss: bekannt ? online + " von " + hosts.length + " online" : hosts.length + " Systeme",
+                    menu: { v2: true, breite: "m", filter: hosts.length >= 8, fussKnopf: orgUrl ? { text: "Kunde in NinjaOne", url: orgUrl } : null }
+                }));
+            }
+        } else if (fListe.length === 1) {
+            zeile.appendChild(tiKnopf("headset", "Fernwartung", fListe[0].titel, fListe[0].url));
+        } else if (fListe.length > 1) {
+            zeile.appendChild(tiMenuKnopf("headset", "Fernwartung",
+                "Fernwartung zu einem System des Kunden starten", "", fListe, ""));
+        }
+
         // --- Benutzerverwaltung (CIPP): Benutzer des Ansprechpartners, Kunde ---
+        // Zustand fuer die Fehlersuche am Element (keine Personendaten)
+        zeile.dataset.cipp = (tiText(cipp.status) || "fehlt in der Antwort") + (cipp.pending === true ? " (pending)" : "") +
+            (tiText(cipp.note) ? ": " + cipp.note : "");
         const tenant = (cipp.status === "ok" && cipp.tenant && tiHttps(cipp.tenant.url)) ? cipp.tenant : null;
-        if (tenant) {
+        if (v2) {
+            if (tenant) {
+                const u = (cipp.user && tiHttps(cipp.user.url)) ? cipp.user : null;
+                const aria = "CIPP" + (tiText(tenant.name) ? ", Tenant " + tenant.name : "");
+                if (u) {
+                    const uName = tiText(u.name) || "Benutzer";
+                    zeile.appendChild(tiChip("cloud", "CIPP",
+                        [uName, tiText(u.upn), u.enabled === false ? "Konto deaktiviert" : ""].filter((x) => x).join("\n"), {
+                            aria: aria,
+                            liste: [
+                                { haupt: { icon: "cloud", text: tiText(tenant.name) || "CIPP", sub: "Tenant in CIPP" } },
+                                { icon: "user", text: uName, leise: u.enabled === false ? "deaktiviert" : "", titel: tiText(u.upn), url: u.url, extern: true },
+                                { icon: "building-2", text: "Kunde in CIPP", titel: tiText(tenant.name), url: tenant.url, extern: true }
+                            ],
+                            menu: { v2: true, breite: "s" }
+                        }));
+                } else {
+                    zeile.appendChild(tiChip("cloud", "CIPP",
+                        ["Kunde in CIPP öffnen", tiText(tenant.name), tiText(cipp.note)].filter((x) => x).join("\n"),
+                        { url: tenant.url, aria: aria }));
+                }
+            } else if (cipp.status === "error") {
+                zeile.appendChild(tiChip("cloud", "CIPP nicht abrufbar",
+                    tiText(cipp.note) || "Die Monitoring-API erreicht CIPP gerade nicht.", { klasse: "__klt_ti_aus" }));
+            }
+        } else if (tenant) {
             const u = (cipp.user && tiHttps(cipp.user.url)) ? cipp.user : null;
             if (u) {
                 const uName = tiText(u.name) || "Benutzer";
@@ -811,6 +1294,9 @@
                 zeile.appendChild(tiKnopf("cloud", "CIPP Kunde",
                     ["Kunde in CIPP öffnen", tiText(tenant.name), tiText(cipp.note)].filter((x) => x).join("\n"), tenant.url));
             }
+        } else if (cipp.status === "error") {
+            zeile.appendChild(tiKnopf("cloud", "CIPP nicht abrufbar",
+                tiText(cipp.note) || "Die Monitoring-API erreicht CIPP gerade nicht.", "", "__klt_ti_aus"));
         }
 
         // --- Monitoring (PRTG): Fehler-Sensoren, Geraete mit Zustand, Kunde je System ---
@@ -856,7 +1342,9 @@
                     text: [i.geraet, i.sensor].filter((x) => typeof x === "string" && x).join(" · ") || "Sensor",
                     leise: tiText(i.seit) ? "seit " + i.seit : "",
                     titel: tiText(i.text),
-                    url: i.url
+                    url: i.url,
+                    sensor: tiText(i.sensor),
+                    geraet: tiText(i.geraet)
                 });
             }
         }
@@ -879,16 +1367,65 @@
                     icon: "building-2",
                     text: "Kunde in PRTG" + (links.length > 1 && tiText(l.system) ? " (" + l.system.toUpperCase() + ")" : ""),
                     titel: tiText(l.name) || "Geräteübersicht des Kunden",
-                    url: l.url
+                    url: l.url,
+                    kunde: true
                 });
             }
         } else if (prtgKunde) {
-            pListe.push({ icon: "building-2", text: "Kunde in PRTG", titel: "Geräteübersicht des Kunden", url: prtgKunde });
+            pListe.push({ icon: "building-2", text: "Kunde in PRTG", titel: "Geräteübersicht des Kunden", url: prtgKunde, kunde: true });
         }
         const pZiele = tiZiele(pListe);
         const pStand = tiZeit(prtg.devicesStand);
         const pFuss = [tiText(prtg.devicesNote), pGeraete.length > 0 && pStand ? "Gerätestand " + pStand : ""].filter((x) => x).join(" · ");
-        if (prtg.status === "ok" && isFinite(fehler) && fehler > 0) {
+        if (v2) {
+            if (prtg.status === "ok" && isFinite(fehler) && fehler >= 0) {
+                // Warnungen: Summe der Sensoren je Geraet; liefert die API
+                // keine Zahl, zaehlen die Geraete im Zustand Warnung
+                let warnS = 0;
+                for (const g of pGeraete) {
+                    const w = Number(g.warn);
+                    if (isFinite(w) && w > 0) {
+                        warnS += w;
+                    }
+                }
+                const nW = warnS > 0 ? warnS : nWarn;
+                const nPause = pGeraete.filter((g) => g.state === "paused").length;
+                const ton = fehler > 0 ? "error" : (nW > 0 ? "warn" : "ok");
+                const zahl = ton === "ok" ? tiZahl("ok", "OK") : tiZahl(ton, ton === "error" ? fehler : nW, "triangle-alert");
+                const klar = fehler > 0 ? fehler + " Fehler" : (nW > 0 ? nW + (nW === 1 ? " Warnung" : " Warnungen") : "alles OK");
+                const kacheln = [{ n: fehler, text: "Fehler", ton: fehler > 0 ? "error" : "" }];
+                if (pGeraete.length > 0) {
+                    kacheln.push({ n: nW, text: nW === 1 ? "Warnung" : "Warnungen", ton: nW > 0 ? "warn" : "" });
+                    kacheln.push({ n: nPause, text: "Geräte pausiert", ton: "" });
+                }
+                const kundeUrl = prtgKunde || (links.length > 0 ? links[0].url : "");
+                const liste = [{ kacheln: kacheln }];
+                if (items.length === 0 && auffaellig.length === 0) {
+                    liste.push({ hinweis: "Keine offenen Meldungen" });
+                }
+                for (const e of pListe) {
+                    if (e.kunde === true && links.length <= 1) {
+                        continue;   // steht als Knopf im Fuss
+                    }
+                    liste.push(e.sensor ? Object.assign({}, e, { text: e.sensor, unter: e.geraet, ton: "error" }) : e);
+                }
+                const titel = fehler > 0
+                    ? items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
+                        .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x).join("\n")
+                    : "Kein Sensor dieses Kunden im Zustand Fehler" + (nW > 0 ? "; " + klar + "." : ".") +
+                        " Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.";
+                const o = { zusatz: [zahl], aria: "PRTG, " + klar };
+                if (pZiele > 1) {
+                    o.liste = liste;
+                    o.fuss = [fehler > items.length ? "Weitere " + (fehler - items.length) + " Fehler stehen im Monitoring." : "", pFuss]
+                        .filter((x) => x).join(" ");
+                    o.menu = { v2: true, breite: "l", fussKnopf: kundeUrl ? { text: "In PRTG öffnen", url: kundeUrl } : null };
+                } else {
+                    o.url = kundeUrl || (items.length > 0 ? items[0].url : "");
+                }
+                zeile.appendChild(tiChip("activity", "PRTG", titel, o));
+            }
+        } else if (prtg.status === "ok" && isFinite(fehler) && fehler > 0) {
             const liste = items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
                 .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x);
             const titel = liste.join("\n") + (fehler > liste.length ? "\n…" : "");
@@ -913,12 +1450,271 @@
             }
         }
         zeile.hidden = zeile.childNodes.length === 0;
+        if (v2) {
+            tbFit(zeile.closest(".__klt_tb"));
+        }
     }
 
+    // ---------------------------------------------------------- Ticket-Leiste V2
+    // Design-Handoff 2026-12-04 (ftTicketLeisteV2, Standard aus): eine Leiste
+    // mit zwei Gruppen - links die Systeme des Kunden als Chips (Zeile der
+    // Monitoring-Daten), rechts die Aktionen am Ticket (Termin, Nicht
+    // erreicht ...). Die Aktions-Knoepfe legen weiter content-termin.js und
+    // ensureTeilen() an; hier werden sie nur in die Leiste umgehaengt. Bei
+    // wenig Platz wird die Leiste kompakt: Chips ohne Beschriftung, die
+    // Aktionen aus TB_UEBERLAUF wandern hinter den Knopf "...".
+    const TB_REIHE = ["__tt_termin_tbtn", "__tt_ne_tbtn", "__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
+    const TB_UEBERLAUF = ["__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
+    const TB_HYSTERESE = 16;
+    let tbBeobachter = null;
+
+    function tbRang(b) {
+        for (let i = 0; i < TB_REIHE.length; i++) {
+            if (b.classList.contains(TB_REIHE[i])) {
+                return i;
+            }
+        }
+        return TB_REIHE.length;
+    }
+
+    // Passt die gruppierte Fassung in die Leiste des Ticketsystems? Sonst
+    // kompakt; zurueck erst mit etwas Luft (kein Flackern an der Grenze).
+    function tbFit(bar) {
+        if (!bar || !bar.isConnected) {
+            return;
+        }
+        const tb = bar.closest(".ap-toolbar--fullscreen-at-top");
+        if (!tb) {
+            return;
+        }
+        const r = tb.getBoundingClientRect();
+        if (r.width <= 0) {
+            return;   // unsichtbar - beim naechsten Durchlauf erneut
+        }
+        const cs = getComputedStyle(tb);
+        let frei = r.width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        // liegt der Block mit der Leiste in einer Flex-Zeile neben anderen
+        // Bloecken, steht deren Breite nicht zur Verfuegung
+        const host = bar.parentElement;
+        if (host && host !== tb && host.parentElement === tb && /flex/.test(cs.display) && !/^column/.test(cs.flexDirection)) {
+            for (const k of tb.children) {
+                const ks = getComputedStyle(k);
+                if (k !== host && ks.position !== "absolute" && ks.position !== "fixed") {
+                    frei -= k.getBoundingClientRect().width;
+                }
+            }
+        }
+        frei = Math.floor(frei);
+        if (frei < 120) {
+            return;
+        }
+        const alt = bar.dataset.mode === "kompakt" ? "kompakt" : "gruppiert";
+        // Breite der gruppierten Fassung messen (Attribut kurz umstellen)
+        if (alt !== "gruppiert") {
+            bar.dataset.mode = "gruppiert";
+        }
+        const bs = getComputedStyle(bar);
+        let noetig = (parseFloat(bs.paddingLeft) || 0) + (parseFloat(bs.paddingRight) || 0) +
+            (parseFloat(bs.borderLeftWidth) || 0) + (parseFloat(bs.borderRightWidth) || 0);
+        let n = 0;
+        for (const k of bar.children) {
+            const w = k.getBoundingClientRect().width;
+            if (w > 0) {
+                const ks = getComputedStyle(k);
+                noetig += w + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
+                n++;
+            }
+        }
+        noetig = Math.ceil(noetig + (parseFloat(bs.columnGap) || 0) * Math.max(0, n - 1));
+        let neu = alt;
+        if (alt === "gruppiert" && noetig > frei) {
+            neu = "kompakt";
+        } else if (alt === "kompakt" && frei >= noetig + TB_HYSTERESE) {
+            neu = "gruppiert";
+        }
+        if (bar.dataset.mode !== neu) {
+            bar.dataset.mode = neu;
+        }
+        const grenze = frei + "px";
+        if (bar.style.maxWidth !== grenze) {
+            bar.style.maxWidth = grenze;
+        }
+        if (neu !== alt) {
+            schliesseTiMenu();
+        }
+    }
+
+    function ensureLeisteV2() {
+        const an = settings.modTicket !== false && settings.ftTicketLeisteV2 === true;
+        for (const tb of document.querySelectorAll(".ap-toolbar--fullscreen-at-top")) {
+            const host = tb.firstElementChild || tb;
+            let bar = null;
+            for (const k of host.children) {
+                if (k.classList.contains("__klt_tb")) {
+                    bar = k;
+                }
+            }
+            if (!an) {
+                if (bar) {
+                    // zurueck zur alten Leiste: Aktions-Knoepfe wieder direkt
+                    // in den Block; die Chips baut ensureTicketInfo() neu
+                    for (const b of Array.from(bar.querySelectorAll(".__klt_tb_akt > .__tt_tbtn"))) {
+                        b.classList.remove("__klt_tb_ueber");
+                        host.appendChild(b);
+                    }
+                    bar.remove();
+                    schliesseTiMenu();
+                }
+                continue;
+            }
+            if (!bar) {
+                bar = document.createElement("div");
+                bar.className = "__klt_tb";
+                bar.dataset.mode = "gruppiert";
+                bar.setAttribute("role", "toolbar");
+                bar.setAttribute("aria-label", "Ticket-Leiste");
+                const umg = document.createElement("div");
+                umg.className = "__klt_tb_umg";
+                umg.setAttribute("role", "group");
+                umg.setAttribute("aria-label", "Systeme des Kunden");
+                const teiler = document.createElement("span");
+                teiler.className = "__klt_tb_teiler";
+                teiler.setAttribute("aria-hidden", "true");
+                const akt = document.createElement("div");
+                akt.className = "__klt_tb_akt";
+                akt.setAttribute("role", "group");
+                akt.setAttribute("aria-label", "Aktionen");
+                const mehr = document.createElement("button");
+                mehr.type = "button";
+                mehr.className = "__klt_tb_mehr __klt_ti_mehr";
+                mehr.hidden = true;
+                mehr.title = "Weitere Aktionen";
+                mehr.setAttribute("aria-label", "Weitere Aktionen");
+                mehr.setAttribute("aria-haspopup", "true");
+                mehr.setAttribute("aria-expanded", "false");
+                klIconText(mehr, "ellipsis", "", 15);
+                const oeffne = (fokus) => {
+                    const liste = Array.from(akt.querySelectorAll(".__klt_tb_ueber")).map((b) => ({
+                        icon: b.__kltIcon ? b.__kltIcon[0] : "",
+                        text: (b.__kltIcon ? b.__kltIcon[1] : (b.textContent || "")).trim() || "Aktion",
+                        titel: b.title,
+                        aktion: () => b.click()
+                    }));
+                    zeigeTiMenu(mehr, liste, "", { v2: true, breite: "xs", fokus: fokus });
+                };
+                mehr.addEventListener("click", () => oeffne(false));
+                mehr.addEventListener("keydown", (e) => {
+                    const p = document.getElementById("__klt_ti_menu");
+                    if (e.key === "ArrowDown" && (!p || p.__kltAnker !== mehr)) {
+                        e.preventDefault();
+                        oeffne(true);
+                    }
+                });
+                akt.appendChild(mehr);
+                bar.appendChild(umg);
+                bar.appendChild(teiler);
+                bar.appendChild(akt);
+                host.appendChild(bar);
+                if (!tb.__kltTbBeobachtet && typeof ResizeObserver === "function") {
+                    if (!tbBeobachter) {
+                        tbBeobachter = new ResizeObserver((eintraege) => {
+                            for (const en of eintraege) {
+                                try {
+                                    tbFit(en.target.querySelector(".__klt_tb"));
+                                } catch (err) {
+                                    console.warn("klToolbox: Leisten-Breite nicht messbar:", err);
+                                }
+                            }
+                        });
+                    }
+                    tb.__kltTbBeobachtet = true;
+                    tbBeobachter.observe(tb);
+                }
+            }
+            const akt = bar.querySelector(".__klt_tb_akt");
+            const mehr = akt ? akt.querySelector(".__klt_tb_mehr") : null;
+            if (!akt || !mehr) {
+                continue;
+            }
+            // neu angelegte Aktions-Knoepfe einsammeln
+            for (const k of Array.from(host.children)) {
+                if (k.classList.contains("__tt_tbtn")) {
+                    if (TB_UEBERLAUF.some((c) => k.classList.contains(c))) {
+                        k.classList.add("__klt_tb_ueber");
+                    }
+                    akt.insertBefore(k, mehr);
+                }
+            }
+            // feste Reihenfolge; nur umhaengen, wenn sie nicht stimmt
+            // (jedes Umhaengen stoesst den Beobachter an)
+            const ist = Array.from(akt.children).filter((k) => k !== mehr);
+            const soll = ist.slice().sort((a, b) => tbRang(a) - tbRang(b));
+            if (soll.some((k, i) => k !== ist[i])) {
+                for (const k of soll) {
+                    akt.insertBefore(k, mehr);
+                }
+            }
+            const ohne = !akt.querySelector(".__klt_tb_ueber");
+            if (mehr.hidden !== ohne) {
+                mehr.hidden = ohne;
+            }
+            tbFit(bar);
+        }
+    }
+
+    // Vorab-Abfrage beim Oeffnen aus der Ticketliste (Doppelklick): Kunde
+    // und Ansprechpartner stehen in der Listenzeile, also laeuft die Abfrage
+    // schon, waehrend das Ticketfenster noch aufgebaut wird. Die Antwort
+    // merkt der Hintergrund-Dienst; die Anzeige holt sie von dort.
+    let tiVorab = null;   // { nr, kunde, contact, at }
+
+    function tiSpalte(gridbox, name) {
+        const kopf = Array.from(gridbox.querySelectorAll(".xhdr td"));
+        for (let i = 0; i < kopf.length; i++) {
+            if ((kopf[i].textContent || "").trim() === name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    document.addEventListener("dblclick", (e) => {
+        try {
+            if (!aktiv("ftCockpit") || !e.target || !e.target.closest) {
+                return;
+            }
+            const tr = e.target.closest(".objbox table.obj tbody tr");
+            const gridbox = tr ? tr.closest(".gridbox") : null;
+            if (!gridbox) {
+                return;
+            }
+            const iKunde = tiSpalte(gridbox, "Kunde");
+            const iTicket = tiSpalte(gridbox, "Ticket");
+            const iAp = tiSpalte(gridbox, "Ansprechpartner");
+            if (iKunde < 0 || iTicket < 0 || !tr.children[iKunde] || !tr.children[iTicket]) {
+                return;
+            }
+            const mk = /^(\d{3,8})\s*-\s/.exec((tr.children[iKunde].textContent || "").trim());
+            const mt = /(\d{4,})\s*$/.exec((tr.children[iTicket].textContent || "").trim());
+            if (!mk || !mt) {
+                return;
+            }
+            const contact = (iAp >= 0 && tr.children[iAp]) ? (tr.children[iAp].textContent || "").trim().slice(0, 120) : "";
+            tiVorab = { nr: mt[1], kunde: mk[1], contact: contact, at: Date.now() };
+            chrome.runtime.sendMessage({ type: "ticketInfo", ref: mk[1], contact: contact }, () => {
+                // Antwort nur fuer den Zwischenspeicher; Fehler zeigt die Anzeige
+                void chrome.runtime.lastError;
+            });
+            schedule();
+        } catch (err) {
+            console.warn("klToolbox: Vorab-Abfrage fehlgeschlagen:", err);
+        }
+    }, true);
+
     function ensureTicketInfo() {
-        const feld = aktiv("ftCockpit") ? duFeld() : null;
+        const an = aktiv("ftCockpit");
+        const feld = an ? duFeld() : null;
         const box = (feld && feld.host) ? feld.host.parentElement : null;
-        const kunde = box ? klDuKunde() : "";
         // Platz: in der Ticket-Leiste vor "Termin" (Wunsch 2026-12-04, wirkt
         // wie aus einem Guss). Die Leiste des Fensters suchen, in dem das
         // Ansprechpartner-Feld liegt; ohne Leiste bleibt die Zeile am Feld.
@@ -929,20 +1725,53 @@
                 leiste = tb.firstElementChild || tb;
             }
         }
+        // Frueh anfangen (gemessen 2026-12-04): das Ticketsystem zeichnet den
+        // Kunden rund 3 s vor dem Ansprechpartner-Feld. Sobald Leiste und
+        // Kundennummer da sind, schon ohne Ansprechpartner fragen - die
+        // Angaben zum Kunden stehen dann sofort da, die zum Ansprechpartner
+        // folgen mit der zweiten Abfrage.
+        if (!box && an) {
+            const tb = ticketToolbar();
+            if (tb) {
+                leiste = tb.firstElementChild || tb;
+            }
+        }
+        // neue Leiste (ftTicketLeisteV2): die Zeile gehoert in deren linke Gruppe
+        if (leiste) {
+            for (const k of leiste.children) {
+                if (k.classList.contains("__klt_tb")) {
+                    leiste = k.querySelector(".__klt_tb_umg") || leiste;
+                    break;
+                }
+            }
+        }
         const ziel = leiste || box;
+        let kunde = ziel ? klDuKunde() : "";
+        // Noch frueher: wurde das Ticket eben aus der Liste geoeffnet, sind
+        // Kunde und Ansprechpartner aus der Listenzeile bekannt und die
+        // Abfrage laeuft schon (tiVorab). Passt die Ticketnummer im
+        // Fenstertitel, gelten diese Angaben, bis das Fenster die eigenen zeigt.
+        let vorab = null;
+        if (ziel && tiVorab && Date.now() - tiVorab.at < 60000 && (!kunde || kunde === tiVorab.kunde)) {
+            const titel = fensterTitel(/^Ticket #(\d+)/);
+            if (titel && titel.m[1] === tiVorab.nr) {
+                vorab = tiVorab;
+                kunde = vorab.kunde;
+            }
+        }
         for (const z of document.querySelectorAll(".__klt_ti")) {
-            if (!box || !kunde || z.parentElement !== ziel) {
+            if (!ziel || !kunde || z.parentElement !== ziel) {
                 z.remove();
             }
         }
-        if (!box || !kunde) {
+        if (!ziel || !kunde) {
             return;
         }
         // waehrend der Ansprechpartner bearbeitet wird, nicht je Tastendruck fragen
-        if (document.activeElement === feld.input) {
+        if (feld && document.activeElement === feld.input) {
             return;
         }
-        const roh = (feld.input.value || feld.input.getAttribute("value") || "").trim();
+        const roh = feld ? (feld.input.value || feld.input.getAttribute("value") || "").trim() : (vorab ? vorab.contact : "");
         let zeile = null;
         for (const z of ziel.children) {
             if (z.classList.contains("__klt_ti")) {
@@ -970,9 +1799,25 @@
         if (zeile.dataset.stand === stand) {
             return;
         }
+        // gleicher Kunde, nur der Ansprechpartner kam dazu oder wechselte:
+        // die Anzeige bleibt stehen, bis die neue Antwort da ist
+        const gleicherKunde = (zeile.dataset.stand || "").split("|")[0] === kunde;
         zeile.dataset.stand = stand;
-        zeile.textContent = "";
-        zeile.hidden = true;
+        if (!gleicherKunde) {
+            zeile.textContent = "";
+            zeile.hidden = true;
+        }
+        // eine offene Liste nicht unter der Maus wegziehen: warten, bis sie zu ist
+        const zeigeWennFrei = (data, n) => {
+            if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+                return;
+            }
+            if (n > 0 && zeile.childNodes.length > 0 && document.getElementById("__klt_ti_menu")) {
+                setTimeout(() => zeigeWennFrei(data, n - 1), 1500);
+                return;
+            }
+            zeigeTicketInfo(zeile, data);
+        };
         // rest = weitere Versuche, solange die API "cipp.pending" meldet
         // (Benutzerliste des Kunden wird dort gerade erst geladen)
         const frage = (rest) => {
@@ -983,19 +1828,30 @@
                 if (!res || !res.ok || !res.data) {
                     if (res && res.error) {
                         console.info("klToolbox: Monitoring-Daten nicht verfügbar:", res.error);
+                        // sichtbarer Hinweis statt leerer Leiste (Wunsch
+                        // 2026-12-04); Klick fragt erneut (Fehler merkt der
+                        // Hintergrund-Dienst eine Minute)
+                        zeile.textContent = "";
+                        schliesseTiMenu();
+                        const h = tiKnopf("triangle-alert", "Monitoring nicht erreichbar",
+                            String(res.error).slice(0, 300) + "\nKlick: erneut versuchen", "", "__klt_ti_aus");
+                        h.classList.remove("__klt_ti_ohne");
+                        h.addEventListener("click", () => {
+                            zeile.dataset.stand = "";
+                            ensureTicketInfo();
+                        });
+                        zeile.appendChild(h);
+                        zeile.hidden = false;
                     }
                     return;
                 }
-                // eine offene Liste nicht unter der Maus wegziehen
-                if (!document.getElementById("__klt_ti_menu") || zeile.childNodes.length === 0) {
-                    zeigeTicketInfo(zeile, res.data);
-                }
+                zeigeWennFrei(res.data, 40);
                 if (rest > 0 && res.data.cipp && res.data.cipp.pending === true) {
                     setTimeout(() => {
                         if (zeile.isConnected && zeile.dataset.stand === stand) {
                             frage(rest - 1);
                         }
-                    }, 4000);
+                    }, rest > 1 ? 2000 : 5000);
                 }
             });
         };
@@ -1936,6 +2792,11 @@
             ensureTeilen();
         } catch (err) {
             console.warn("klToolbox: Teilen-Knopf fehlgeschlagen:", err);
+        }
+        try {
+            ensureLeisteV2();
+        } catch (err) {
+            console.warn("klToolbox: Ticket-Leiste fehlgeschlagen:", err);
         }
         try {
             ensureDu();

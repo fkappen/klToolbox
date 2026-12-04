@@ -622,6 +622,8 @@ tr.__klt_cursor > td:first-child {
 .__klt_ti .__klt_ti_btn.__klt_ti_fehler .klt-ico { color: #c0392b; }
 .__klt_ti .__klt_ti_btn.__klt_ti_gut .klt-ico { color: #2e9e5b; }
 .__klt_ti .__klt_ti_btn.__klt_ti_warn .klt-ico:not(.__klt_ti_pfeil) { color: #d9922b; }
+.__klt_ti .__klt_ti_btn.__klt_ti_aus,
+.__klt_ti .__klt_ti_btn.__klt_ti_aus .klt-ico { color: #7a858f; font-weight: 400; }
 .__klt_ti_punkt.z-down { background: #c0392b; }
 .__klt_ti_punkt.z-ack { background: transparent; box-shadow: inset 0 0 0 2px #c0392b; }
 .__klt_ti_punkt.z-warn { background: #d9922b; }
@@ -639,6 +641,247 @@ tr.__klt_cursor > td:first-child {
 .__klt_ti_btn .klt-ico.__klt_ti_pfeil { margin: 0 0 0 5px; opacity: .6; }
 #__klt_ti_menu button > span:not(.__klt_ti_leise):not(.__klt_ti_punkt) { white-space: nowrap; }
 #__klt_ti_menu button .__klt_ti_leise { margin-left: auto; padding-left: 12px; font-size: 12px; }
+
+/* ------------------------------------------------------------ Ticket-Leiste V2
+   (ftTicketLeisteV2, Design-Handoff 2026-12-04). Bleibt im Ticketsystem
+   immer hell und in dessen Schrift; Akzent ist die Markenfarbe. */
+.__klt_tb, #__klt_ti_menu.__klt_v2 {
+    --tb-blue: var(--klt-brand-p, #46626F);
+    --tb-blue-soft: color-mix(in srgb, var(--tb-blue) 10%, #fff);
+    --tb-tint: #f1f6f9;
+    --tb-text: #3d3d3d;
+    --tb-muted: #757575;
+    --tb-line: #d6d6d6;
+    --tb-hair: #e4e4e4;
+    --tb-ok: #2e9e5b;
+    --tb-ok-soft: #e9f6ee;
+    --tb-ok-ink: #1f6e40;
+    --tb-warn: #9d6613;
+    --tb-warn-soft: #fdf3e0;
+    --tb-danger: #c0392b;
+    --tb-sunken: #f2f2f2;
+    --tb-font: Tahoma, Verdana, "Segoe UI", sans-serif;
+    --tb-mono: Consolas, "Cascadia Mono", monospace;
+}
+.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) > div:first-child { justify-content: flex-end; }
+.__klt_tb {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    max-width: 100%;
+    margin: 2px 0 0 auto;
+    padding: 4px 6px;
+    background: #fff;
+    border: 1px solid var(--tb-line);
+    border-radius: 8px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .06);
+    font: 600 12px/1 var(--tb-font);
+    color: var(--tb-text);
+    white-space: nowrap;
+}
+.__klt_tb:not(:has(.__tt_tbtn, .__klt_ti_btn)) { display: none; }
+.__klt_tb_umg, .__klt_tb_akt { display: flex; align-items: center; gap: 4px; flex: none; }
+.__klt_tb_umg:not(:has(.__klt_ti_btn)) { display: none; }
+.__klt_tb_teiler { width: 1px; height: 20px; margin: 0 4px; background: var(--tb-line); flex: none; }
+.__klt_tb_umg:not(:has(.__klt_ti_btn)) + .__klt_tb_teiler,
+.__klt_tb:not(:has(.__klt_tb_akt > .__tt_tbtn)) .__klt_tb_teiler { display: none; }
+.__klt_tb .__klt_ti.__klt_ti_leiste { position: static; display: inline-flex; align-items: center; gap: 4px; }
+.__klt_tb .__klt_ti.__klt_ti_leiste[hidden] { display: none; }
+.__klt_tb button:focus { outline: none; }
+.__klt_tb button:focus-visible { outline: 2px solid color-mix(in srgb, var(--tb-blue) 55%, transparent); outline-offset: 1px; }
+
+/* Chip (System) */
+.__klt_tb .__klt_ti_btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: 28px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 8px 0 10px !important;
+    border: 1px solid var(--tb-line) !important;
+    border-radius: 999px !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    font: inherit !important;
+    line-height: 1 !important;
+    color: var(--tb-text) !important;
+    text-transform: none;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+}
+.__klt_tb .__klt_ti_btn:hover { background: var(--tb-tint) !important; }
+.__klt_tb .__klt_ti_btn[aria-expanded="true"] { border-color: var(--tb-blue) !important; background: var(--tb-blue-soft) !important; }
+.__klt_tb .__klt_ti_btn.__klt_ti_ohne { cursor: default; }
+.__klt_tb .__klt_ti_btn.__klt_ti_ohne:hover { background: #fff !important; }
+.__klt_tb .__klt_ti_btn .klt-ico { width: 14px; height: 14px; margin: 0 !important; color: var(--tb-blue); flex: none; }
+.__klt_tb .__klt_ti_btn .klt-ico.__klt_ti_pfeil { width: 13px; height: 13px; color: var(--tb-muted); opacity: 1; }
+.__klt_tb .__klt_ti_btn .__klt_ti_punkt, .__klt_tb .__klt_ti_btn .__klt_ti_leise { margin-left: 0; }
+.__klt_tb .__klt_ti_punkt, #__klt_ti_menu.__klt_v2 .__klt_ti_punkt { width: 7px; height: 7px; }
+.__klt_tb .__klt_ti_punkt { background: var(--tb-muted); }
+.__klt_tb .__klt_ti_punkt.an { background: var(--tb-ok); }
+.__klt_tb .__klt_ti_leise { color: var(--tb-muted); font-weight: 400; }
+.__klt_tb .__klt_ti_btn.__klt_ti_aus { color: var(--tb-muted) !important; font-weight: 400 !important; }
+.__klt_tb .__klt_ti_btn.__klt_ti_aus .klt-ico { color: var(--tb-muted); }
+.__klt_tb_zahl {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font: 700 10.5px/1 var(--tb-font);
+    font-variant-numeric: tabular-nums;
+}
+.__klt_tb_zahl[data-ton="ok"] { background: var(--tb-ok-soft); color: var(--tb-ok-ink); }
+.__klt_tb_zahl[data-ton="warn"] { background: var(--tb-warn); color: #fff; }
+.__klt_tb_zahl[data-ton="error"] { background: var(--tb-danger); color: #fff; }
+.__klt_tb_zahl[data-ton="neutral"] { background: var(--tb-sunken); color: var(--tb-text); }
+.__klt_tb .__klt_ti_btn .__klt_tb_zahl .klt-ico { width: 10px; height: 10px; color: inherit; }
+.__klt_tb .__klt_ti_btn .__klt_tb_zahl .__klt_ti_punkt { width: 6px; height: 6px; }
+
+/* Aktion (Ticket): ohne Rahmen */
+.__klt_tb_akt > .__tt_tbtn, .__klt_tb_akt > .__klt_tb_mehr {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    box-sizing: border-box;
+    height: 28px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 9px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font: inherit !important;
+    line-height: 1 !important;
+    color: var(--tb-text) !important;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+}
+.__klt_tb_akt > .__tt_tbtn:hover { background: var(--tb-tint) !important; }
+.__klt_tb_akt > .__tt_tbtn .klt-ico, .__klt_tb_akt > .__klt_tb_mehr .klt-ico { width: 14px; height: 14px; margin: 0 !important; color: var(--tb-blue); flex: none; }
+.__klt_tb_akt > .__klt_tb_mehr {
+    justify-content: center;
+    width: 30px;
+    padding: 0 !important;
+    border: 1px solid var(--tb-line) !important;
+    background: #fff !important;
+}
+.__klt_tb_akt > .__klt_tb_mehr:hover { background: var(--tb-tint) !important; }
+.__klt_tb_akt > .__klt_tb_mehr[aria-expanded="true"] { border-color: var(--tb-blue) !important; background: var(--tb-blue-soft) !important; }
+.__klt_tb_akt > .__klt_tb_mehr[hidden], .__klt_tb[data-mode="gruppiert"] .__klt_tb_mehr { display: none !important; }
+
+/* kompakt: Chips ohne Beschriftung (Geraetename bleibt), Ueberlauf hinter
+   "..." - die Knoepfe bleiben unsichtbar an dessen Stelle liegen, damit ihre
+   Fenster (Anfahrt, Teilen ...) dort aufgehen. Passt auch das nicht, bricht
+   die Leiste um statt abzuschneiden. */
+.__klt_tb[data-mode="kompakt"] { flex-wrap: wrap; row-gap: 4px; justify-content: flex-end; }
+.__klt_tb[data-mode="kompakt"] .__klt_tb_umg,
+.__klt_tb[data-mode="kompakt"] .__klt_ti.__klt_ti_leiste { flex: 0 1 auto; flex-wrap: wrap; row-gap: 4px; min-width: 0; }
+.__klt_tb[data-mode="kompakt"] .__klt_tb_text:not(.bleibt),
+.__klt_tb[data-mode="kompakt"] .__klt_ti_btn .__klt_ti_leise { display: none; }
+.__klt_tb[data-mode="kompakt"] .__klt_tb_akt { position: relative; }
+.__klt_tb[data-mode="kompakt"] .__klt_tb_akt > .__klt_tb_ueber {
+    position: absolute !important;
+    right: 0;
+    bottom: 0;
+    width: 30px !important;
+    padding: 0 !important;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Liste an der neuen Leiste */
+#__klt_ti_menu.__klt_v2 {
+    color-scheme: light;
+    box-sizing: border-box;
+    width: 300px;
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    gap: 0;
+    background: #fff;
+    border: 1px solid var(--tb-hair);
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgb(0 42 57 / .14);
+    font: 400 12.5px/1.35 var(--tb-font);
+    color: var(--tb-text);
+    text-align: left;
+}
+#__klt_ti_menu.__klt_v2[data-breite="xs"] { width: 200px; }
+#__klt_ti_menu.__klt_v2[data-breite="s"] { width: 270px; }
+#__klt_ti_menu.__klt_v2[data-breite="m"] { width: 360px; }
+#__klt_ti_menu.__klt_v2[data-breite="l"] { width: 380px; }
+#__klt_ti_menu.__klt_v2 [hidden] { display: none !important; }
+#__klt_ti_menu.__klt_v2 button {
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 30px;
+    padding: 0 8px;
+    font: 400 12.5px/1.25 var(--tb-font);
+    color: var(--tb-text);
+    text-align: left;
+    cursor: pointer;
+}
+#__klt_ti_menu.__klt_v2 button:hover, #__klt_ti_menu.__klt_v2 button:focus-visible { background: var(--tb-tint); outline: none; }
+#__klt_ti_menu.__klt_v2 button:disabled { background: transparent; cursor: default; }
+#__klt_ti_menu.__klt_v2 button .klt-ico { width: 14px; height: 14px; color: var(--tb-blue); flex: none; }
+#__klt_ti_menu.__klt_v2 button .klt-ico.__klt_ti_ext { width: 13px; height: 13px; color: var(--tb-muted); }
+#__klt_ti_menu.__klt_v2 button > span:not(.__klt_ti_leise):not(.__klt_ti_punkt) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_leise { margin-left: 0; padding-left: 0; color: var(--tb-muted); font-size: 11px; font-weight: 400; flex: none; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_kopf { padding: 9px 8px 5px; color: var(--tb-muted); font: 700 10.5px/1 var(--tb-font); letter-spacing: .06em; text-transform: uppercase; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_reihe { align-items: center; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_reihe > .__klt_ti_fern,
+#__klt_ti_menu.__klt_v2 .__klt_ti_ibtn { justify-content: center; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 999px; flex: none; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_reihe > .__klt_ti_fern:hover,
+#__klt_ti_menu.__klt_v2 .__klt_ti_ibtn:hover { background: var(--tb-blue-soft); }
+#__klt_ti_menu.__klt_v2 .__klt_ti_ibtn.leise .klt-ico { color: var(--tb-muted); }
+#__klt_ti_menu.__klt_v2 .__klt_ti_ibtn .klt-ico { margin: 0; }
+#__klt_ti_menu.__klt_v2 button.__klt_ti_zwei { padding: 6px 8px; }
+#__klt_ti_menu.__klt_v2 button.__klt_ti_zwei > .__klt_ti_name { font-weight: 700; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_unter { display: block; margin-top: 2px; font: 400 11px/1.2 var(--tb-mono); color: var(--tb-muted); }
+#__klt_ti_menu.__klt_v2 button[data-ton="error"] > .klt-ico:first-child { color: var(--tb-danger); }
+#__klt_ti_menu.__klt_v2 button[data-ton="warn"] > .klt-ico:first-child { color: var(--tb-warn); }
+#__klt_ti_menu.__klt_v2 .klt-foot { max-width: none; margin-top: 6px; padding: 8px 8px 4px; border-top: 1px solid var(--tb-hair); color: var(--tb-muted); font-size: 11.5px; }
+.__klt_ti_haupt { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 4px; padding: 8px 8px 10px; border-bottom: 1px solid var(--tb-hair); }
+.__klt_ti_haupt_ic { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--tb-blue-soft); color: var(--tb-blue); flex: none; }
+.__klt_ti_haupt b { display: block; font: 700 13px/1.2 var(--tb-font); }
+.__klt_ti_haupt small { display: block; margin-top: 3px; color: var(--tb-muted); font-size: 11.5px; }
+.__klt_ti_haupt small .__klt_ti_punkt { margin: 0 5px 1px 0; vertical-align: middle; }
+.__klt_ti_kacheln { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 4px 2px 8px; }
+.__klt_ti_kachel { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 5px; background: var(--tb-sunken); }
+.__klt_ti_kachel b { font: 700 17px/1 var(--tb-font); font-variant-numeric: tabular-nums; }
+.__klt_ti_kachel span { color: #5a5a5a; font-size: 11px; }
+.__klt_ti_kachel[data-ton="warn"] { background: var(--tb-warn-soft); border-left: 3px solid var(--tb-warn); }
+.__klt_ti_kachel[data-ton="warn"] b { color: var(--tb-warn); }
+.__klt_ti_kachel[data-ton="error"] { background: #fceaea; border-left: 3px solid var(--tb-danger); }
+.__klt_ti_kachel[data-ton="error"] b { color: var(--tb-danger); }
+.__klt_ti_host { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 8px; border-radius: 5px; }
+.__klt_ti_host:hover { background: var(--tb-tint); }
+.__klt_ti_host.aus { opacity: .6; }
+.__klt_ti_host .__klt_ti_punkt { margin-left: 0; }
+.__klt_ti_hname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1 var(--tb-mono); }
+.__klt_ti_filter { display: flex; align-items: center; gap: 7px; height: 30px; margin: 2px 2px 4px; padding: 0 9px; border: 1px solid #bfbfbf; border-radius: 5px; box-shadow: inset 0 1px 2px rgb(0 0 0 / .06); }
+.__klt_ti_filter:focus-within { border-color: var(--tb-blue); }
+.__klt_ti_filter .klt-ico { width: 14px; height: 14px; color: var(--tb-muted); flex: none; }
+.__klt_ti_filter input { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border: 0; outline: none; background: transparent; box-shadow: none; font: 400 12.5px/1 var(--tb-font); color: var(--tb-text); }
+.__klt_ti_leer { padding: 10px 8px; color: var(--tb-muted); }
+.__klt_ti_fuss { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 8px 4px 4px 8px; border-top: 1px solid var(--tb-hair); color: var(--tb-muted); font-size: 11.5px; }
+.__klt_ti_fuss > span { min-width: 0; white-space: normal; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_fuss > button { gap: 5px; height: 26px; min-height: 0; margin-left: auto; padding: 0 10px; border: 1px solid #bfbfbf; border-radius: 999px; color: var(--tb-blue); font: 600 11.5px/1 var(--tb-font); white-space: nowrap; flex: none; }
+#__klt_ti_menu.__klt_v2 .__klt_ti_fuss > button:hover { border-color: var(--tb-blue); background: var(--tb-blue-soft); }
+#__klt_ti_menu.__klt_v2 .__klt_ti_fuss > button .klt-ico { width: 12px; height: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+    .__klt_tb .__klt_ti_btn, .__klt_tb_akt > button { transition: background-color 180ms cubic-bezier(.4, 0, .2, 1), border-color 180ms cubic-bezier(.4, 0, .2, 1); }
+}
 .__klt_du_btn {
     display: inline-flex;
     align-items: center;

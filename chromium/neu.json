@@ -2,6 +2,22 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.62.0",
+            "d": "04.12.2026",
+            "p": [
+                "Neue Ticket-Leiste zum Testen (Optionen → Ticketsystem-Funktionen einzeln → „Neue Ticket-Leiste“): Die Systeme des Kunden stehen als Chips mit Zustand in der Leiste – Gerät mit Punkt, Fernwartung mit Zahl der erreichbaren Systeme, PRTG mit Zahl der Fehler oder Warnungen. Bei wenig Platz wird die Leiste von selbst kompakt.",
+                "Die Listen an den Chips lassen sich jetzt auch per Tastatur bedienen (Pfeiltasten, Esc)."
+            ]
+        },
+        {
+            "v": "3.60.0",
+            "d": "04.12.2026",
+            "p": [
+                "Fernwartung im Ticket: Eigener Knopf in der Ticket-Leiste mit allen Systemen des Kunden, zu denen eine Fernwartung hinterlegt ist – ein Klick startet die Sitzung.",
+                "Ist die Monitoring-Anbindung nicht erreichbar, steht das jetzt als Hinweis in der Leiste."
+            ]
+        },
+        {
             "v": "3.59.0",
             "d": "04.12.2026",
             "p": [

@@ -1,5 +1,5 @@
 // Version
-// version = "1.19.0"
+// version = "1.20.0"
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -1824,6 +1824,22 @@ async function tiHolen(ref, contact) {
     if (tiCache.size > 200) {
         tiCache.clear();
     }
+    // dieselbe Abfrage laeuft schon (Vorab-Abfrage aus der Ticketliste):
+    // auf deren Antwort warten statt ein zweites Mal zu fragen
+    const offen = tiLaeuft.get(ck);
+    if (offen) {
+        return offen;
+    }
+    const lauf = tiAbruf(cfg, ck, ref, contact);
+    tiLaeuft.set(ck, lauf);
+    const fertig = () => { tiLaeuft.delete(ck); };
+    lauf.then(fertig, fertig);
+    return lauf;
+}
+
+const tiLaeuft = new Map();    // basis|ref|contact -> laufende Abfrage
+
+async function tiAbruf(cfg, ck, ref, contact) {
     try {
         const url = cfg.basis + "/ticketinfo?ref=" + encodeURIComponent(ref) + (contact ? "&contact=" + encodeURIComponent(contact) : "");
         let s = await tiAnmelden(cfg, false);
