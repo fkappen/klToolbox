@@ -1,6 +1,6 @@
 // Version
-// version = "1.9.0"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-03"
+// version = "1.10.0"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-04"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -1532,6 +1532,97 @@
         }
     }
 
+    // ---------------------------------------------------------- Was ist neu
+    // Nach einem Update einmalig eine kleine Karte unten rechts (nur im
+    // obersten Fenster). Inhalt kommt vom Hintergrund-Dienst (neu.json);
+    // "OK" bzw. "Alle Neuerungen" raeumt den Merker ab - in allen Tabs.
+    function schliesseNeu() {
+        const p = document.getElementById("__klt_neu");
+        if (p) {
+            p.remove();
+        }
+    }
+
+    function zeigeNeu(res) {
+        if (document.getElementById("__klt_neu")) {
+            return;
+        }
+        const punkte = [];
+        for (const e of res.eintraege) {
+            if (e && Array.isArray(e.p)) {
+                for (const p of e.p) {
+                    punkte.push(String(p));
+                }
+            }
+        }
+        if (punkte.length === 0) {
+            return;
+        }
+        const panel = document.createElement("div");
+        panel.id = "__klt_neu";
+        panel.className = "klt-panel klt-scope";
+        const kopf = document.createElement("div");
+        kopf.className = "klt-head";
+        const titel = document.createElement("span");
+        titel.textContent = "Was ist neu? – Version " + String(res.version || "");
+        kopf.appendChild(titel);
+        panel.appendChild(kopf);
+        const ul = document.createElement("ul");
+        for (const p of punkte.slice(0, 4)) {
+            const li = document.createElement("li");
+            li.textContent = p;
+            ul.appendChild(li);
+        }
+        if (punkte.length > 4) {
+            const li = document.createElement("li");
+            li.textContent = "… und " + (punkte.length - 4) + " weitere";
+            ul.appendChild(li);
+        }
+        panel.appendChild(ul);
+        const fuss = document.createElement("div");
+        fuss.className = "klt-neu-fuss";
+        const alle = document.createElement("button");
+        alle.type = "button";
+        alle.textContent = "Alle Neuerungen";
+        alle.addEventListener("click", () => {
+            schliesseNeu();
+            chrome.runtime.sendMessage({ type: "neuSeite" }, () => {
+                if (chrome.runtime.lastError) {
+                    console.warn("klToolbox: Seite „Was ist neu?“ nicht geöffnet:", chrome.runtime.lastError.message);
+                }
+            });
+        });
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.className = "klt-primary";
+        ok.textContent = "OK";
+        ok.addEventListener("click", () => {
+            schliesseNeu();
+            chrome.runtime.sendMessage({ type: "neuGesehen" }, () => {
+                if (chrome.runtime.lastError) {
+                    console.warn("klToolbox: Lesebestätigung nicht gespeichert:", chrome.runtime.lastError.message);
+                }
+            });
+        });
+        fuss.appendChild(alle);
+        fuss.appendChild(ok);
+        panel.appendChild(fuss);
+        document.documentElement.appendChild(panel);
+    }
+
+    function pruefeNeu() {
+        try {
+            chrome.runtime.sendMessage({ type: "neuOffen" }, (res) => {
+                if (chrome.runtime.lastError || !res || !res.ok || !Array.isArray(res.eintraege) || res.eintraege.length === 0) {
+                    return;
+                }
+                zeigeNeu(res);
+            });
+        } catch (err) {
+            console.warn("klToolbox: Neuerungen nicht abrufbar:", err);
+        }
+    }
+
     // ---------------------------------------------------------- Start
 
     let tickTimer = null;
@@ -1569,9 +1660,16 @@
             settings = items;
             schedule();
         });
+        if (window.top === window) {
+            pruefeNeu();
+        }
         chrome.storage.onChanged.addListener((changes, area) => {
             if (area !== "local") {
                 return;
+            }
+            // in einem anderen Tab gelesen -> Karte auch hier schliessen
+            if (changes.neuSeit && !changes.neuSeit.newValue) {
+                schliesseNeu();
             }
             let relevant = false;
             for (const k of Object.keys(changes)) {

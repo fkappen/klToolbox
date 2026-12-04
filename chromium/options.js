@@ -1,6 +1,6 @@
 // Version
-// version = "2.11.0"
-// datum   = "2026-12-03"
+// version = "2.12.0"
+// datum   = "2026-12-04"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -450,12 +450,14 @@ function cockpitTest() {
     }
     btn.disabled = true;
     out.textContent = "prüfe …";
-    chrome.storage.local.set({ cockpitUrl: url, cockpitScope: scope }, () => {
-        chrome.permissions.request({ origins: [origin + "/*"] }, (granted) => {
-            if (chrome.runtime.lastError || !granted) {
-                zeige("Zugriff auf " + origin + " wurde nicht erteilt.");
-                return;
-            }
+    // Abfrage ZUERST und direkt im Klick (Firefox lehnt sie nach einem
+    // asynchronen Schritt ab), dann erst speichern
+    chrome.permissions.request({ origins: [origin + "/*"] }, (granted) => {
+        if (chrome.runtime.lastError || !granted) {
+            zeige("Der Browser hat den Zugriff auf " + origin + " nicht erteilt – bitte erneut klicken und „Erlauben“ wählen.");
+            return;
+        }
+        chrome.storage.local.set({ cockpitUrl: url, cockpitScope: scope }, () => {
             chrome.runtime.sendMessage({ type: "ticketInfoTest" }, (res) => {
                 if (chrome.runtime.lastError || !res) {
                     zeige("Keine Antwort vom Hintergrund-Dienst.");
@@ -472,50 +474,53 @@ function cockpitTest() {
     });
 }
 
-// Verbinden: erst die optionalen Host-Berechtigungen (Nutzer-Klick noetig),
-// dann die Anmeldung im Hintergrund-Dienst.
+// Verbinden: ZUERST die optionalen Host-Berechtigungen, und zwar direkt im
+// Klick - Firefox lehnt die Abfrage ab, sobald davor ein asynchroner Schritt
+// (hier frueher: Speichern) liegt. Danach Eingaben sichern, dann die
+// Anmeldung im Hintergrund-Dienst.
 function m365Connect() {
     const btn = document.getElementById("m365Connect");
     btn.disabled = true;
-    // Eingaben (Tenant, Client-ID, Verzeichnis-Schalter) zuerst sichern - sonst
-    // meldet sich der Hintergrund-Dienst mit dem alten Stand an
-    const erinnerung = Number(document.getElementById("m365ErinnerungMin").value);
-    chrome.storage.local.set({
-        m365Tenant: document.getElementById("m365Tenant").value.trim(),
-        m365ClientId: document.getElementById("m365ClientId").value.trim(),
-        m365Kategorie: document.getElementById("m365Kategorie").value.trim(),
-        m365ErinnerungMin: (isFinite(erinnerung) && erinnerung >= 0) ? erinnerung : M365_DEFAULTS.m365ErinnerungMin,
-        m365Kollegen: document.getElementById("m365Kollegen").value.trim(),
-        m365VerzeichnisScope: document.getElementById("m365VerzeichnisScope").checked,
-        m365MailScope: document.getElementById("m365MailScope").checked,
-        m365Rufnummer: document.getElementById("m365Rufnummer").value.trim(),
-        m365KollegenCache: null
-    }, () => m365ConnectWeiter(btn));
-}
-
-function m365ConnectWeiter(btn) {
     const origins = ["https://login.microsoftonline.com/*", "https://graph.microsoft.com/*"];
     chrome.permissions.request({ origins: origins }, (granted) => {
         if (chrome.runtime.lastError || !granted) {
             btn.disabled = false;
-            alert("Ohne Zugriff auf login.microsoftonline.com und graph.microsoft.com ist keine Verbindung möglich.");
+            alert("Der Browser hat den Zugriff auf login.microsoftonline.com und graph.microsoft.com nicht erteilt.\n\n" +
+                "Bitte erneut „Verbinden“ klicken und die Abfrage des Browsers mit „Erlauben“ bestätigen – oder oben den Einrichtungsassistenten starten.");
             return;
         }
-        chrome.runtime.sendMessage({ type: "m365Login" }, (res) => {
-            btn.disabled = false;
-            const err = chrome.runtime.lastError ? chrome.runtime.lastError.message : (res && res.ok ? "" : ((res && res.error) || "keine Antwort"));
-            if (err) {
-                alert("Anmeldung fehlgeschlagen:\n\n" + err +
-                    (/consent|AADSTS65001|AADSTS90008|admin approval/i.test(err)
-                        ? "\n\nHinweis: Eine angeforderte Berechtigung ist im Tenant nicht freigegeben. Bei eingeschaltetem Verzeichnis-Schalter das Script New-KlToolboxEntraApp.ps1 mit -MitVerzeichnis ausführen oder den Schalter abwählen."
-                        : ""));
-            } else {
-                flashStatus("statusM365");
-            }
-            renderM365State();
-            renderStatus();
-            renderKolListe(false);
-        });
+        // Eingaben (Tenant, Client-ID, Verzeichnis-Schalter) sichern - sonst
+        // meldet sich der Hintergrund-Dienst mit dem alten Stand an
+        const erinnerung = Number(document.getElementById("m365ErinnerungMin").value);
+        chrome.storage.local.set({
+            m365Tenant: document.getElementById("m365Tenant").value.trim(),
+            m365ClientId: document.getElementById("m365ClientId").value.trim(),
+            m365Kategorie: document.getElementById("m365Kategorie").value.trim(),
+            m365ErinnerungMin: (isFinite(erinnerung) && erinnerung >= 0) ? erinnerung : M365_DEFAULTS.m365ErinnerungMin,
+            m365Kollegen: document.getElementById("m365Kollegen").value.trim(),
+            m365VerzeichnisScope: document.getElementById("m365VerzeichnisScope").checked,
+            m365MailScope: document.getElementById("m365MailScope").checked,
+            m365Rufnummer: document.getElementById("m365Rufnummer").value.trim(),
+            m365KollegenCache: null
+        }, () => m365ConnectWeiter(btn));
+    });
+}
+
+function m365ConnectWeiter(btn) {
+    chrome.runtime.sendMessage({ type: "m365Login" }, (res) => {
+        btn.disabled = false;
+        const err = chrome.runtime.lastError ? chrome.runtime.lastError.message : (res && res.ok ? "" : ((res && res.error) || "keine Antwort"));
+        if (err) {
+            alert("Anmeldung fehlgeschlagen:\n\n" + err +
+                (/consent|AADSTS65001|AADSTS90008|admin approval/i.test(err)
+                    ? "\n\nHinweis: Eine angeforderte Berechtigung ist im Tenant nicht freigegeben. Bei eingeschaltetem Verzeichnis-Schalter das Script New-KlToolboxEntraApp.ps1 mit -MitVerzeichnis ausführen oder den Schalter abwählen."
+                    : ""));
+        } else {
+            flashStatus("statusM365");
+        }
+        renderM365State();
+        renderStatus();
+        renderKolListe(false);
     });
 }
 
@@ -1660,6 +1665,7 @@ function updateHostPermissionUi(highlight) {
             origin = null;
         }
         const row = document.getElementById("grantHostRow");
+        ticketHostOrigin = origin;
         if (!origin) {
             row.style.display = "none";
             return;
@@ -1688,7 +1694,28 @@ function updateHostPermissionUi(highlight) {
     });
 }
 
+// Adresse des Ticketsystems, von updateHostPermissionUi gemerkt: damit kann
+// die Berechtigungsabfrage DIREKT im Klick laufen (Firefox lehnt sie nach
+// einem asynchronen Schritt ab).
+let ticketHostOrigin = null;
+
 function grantTicketHostPermission() {
+    const fertig = (granted) => {
+        if (chrome.runtime.lastError || !granted) {
+            return;
+        }
+        chrome.runtime.sendMessage({ type: "syncTicketScripts" }, () => {
+            flashStatus("statusSettings");
+            updateHostPermissionUi();
+            renderStatus();
+            alert("Zugriff erteilt - die Ticket-Module sind jetzt aktiv.\n\nBereits geöffnete Ticket-Tabs bitte einmal neu laden (F5).");
+        });
+    };
+    if (ticketHostOrigin) {
+        chrome.permissions.request({ origins: [ticketHostOrigin + "/*"] }, fertig);
+        return;
+    }
+    // Rueckfall (Adresse noch nicht gemerkt): erst lesen, dann fragen
     chrome.storage.local.get({ linkTemplate: "" }, (items) => {
         let origin = null;
         try {
@@ -1696,16 +1723,7 @@ function grantTicketHostPermission() {
         } catch (err) {
             return;
         }
-        chrome.permissions.request({ origins: [origin + "/*"] }, (granted) => {
-            if (granted) {
-                chrome.runtime.sendMessage({ type: "syncTicketScripts" }, () => {
-                    flashStatus("statusSettings");
-                    updateHostPermissionUi();
-                    renderStatus();
-                    alert("Zugriff erteilt - die Ticket-Module sind jetzt aktiv.\n\nBereits geöffnete Ticket-Tabs bitte einmal neu laden (F5).");
-                });
-            }
-        });
+        chrome.permissions.request({ origins: [origin + "/*"] }, fertig);
     });
 }
 
@@ -1773,6 +1791,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("saveKiBew").addEventListener("click", saveKiBewertung);
     document.getElementById("saveM365").addEventListener("click", saveM365);
     document.getElementById("m365Connect").addEventListener("click", m365Connect);
+    document.getElementById("setupStart").addEventListener("click", () => {
+        chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+    });
+    document.getElementById("setupStart2").addEventListener("click", () => {
+        chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+    });
+    document.getElementById("neuZeigen").addEventListener("click", () => {
+        chrome.tabs.create({ url: chrome.runtime.getURL("neu.html") });
+    });
     document.getElementById("cockpitTest").addEventListener("click", cockpitTest);
     document.getElementById("m365Disconnect").addEventListener("click", m365Disconnect);
     document.getElementById("m365KolReload").addEventListener("click", () => renderKolListe(true));

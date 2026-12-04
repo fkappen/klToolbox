@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="de" data-titel="Einrichtung">
+<head>
+    <meta charset="utf-8">
+    <title>klToolbox – Einrichtung</title>
+    <link rel="icon" href="icon32.png">
+    <style>
+        /* Hausschrift Dosis (OFL), self-hosted - kein Netzwerkzugriff */
+        @font-face { font-family: "Dosis"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("dosis-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+        @font-face { font-family: "Dosis"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("dosis-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+        /* Design-Tokens - identisch mit popup.html (siehe dort) */
+        :root {
+            color-scheme: light dark;
+            --brand-p: #46626F;
+            --brand-p-100: #edf0f1;
+            --brand-p-300: #b5c0c5;
+            --brand-p-600: #3c535e;
+            --brand-p-700: #31454e;
+            --brand-a: #7D939E;
+            --brand-a-600: #6b7e88;
+            --font-core: "Dosis", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+            --font-mono: ui-monospace, "Consolas", "Liberation Mono", monospace;
+            --text-heading: light-dark(var(--brand-p), var(--brand-a));
+            --text-body: light-dark(#3d3d3d, #f1f6f9);
+            --text-muted: light-dark(#929292, #9aa9b2);
+            --text-link: light-dark(var(--brand-p), var(--brand-p-300));
+            --surface-page: light-dark(#fff, #1b2830);
+            --surface-card: light-dark(#fff, #28353c);
+            --surface-tint: light-dark(#f1f6f9, #222f36);
+            --surface-accent: light-dark(var(--brand-p), var(--brand-p-600));
+            --surface-accent-soft: light-dark(var(--brand-p-100), color-mix(in srgb, var(--brand-p) 14%, #12191f));
+            --surface-warn-soft: light-dark(#fdf3e0, #2e2711);
+            --line-hairline: light-dark(#e4e4e4, #1a252d);
+            --line-default: light-dark(#bfbfbf, #33424b);
+            --line-accent: light-dark(var(--brand-p), var(--brand-a));
+            --line-warn: light-dark(#d9922b, #f0d9a8);
+            --bar-strip-fill: var(--brand-a);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
+
+        body { font: 400 16px/1.55 var(--font-core); max-width: 860px; margin: 40px auto; padding: 0 16px 60px; color: var(--text-body); background: var(--surface-page); -webkit-font-smoothing: antialiased; }
+        h1 { font-size: 26px; font-weight: 600; letter-spacing: .01em; color: var(--text-heading); display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+        .brand-mark { width: 30px; height: 30px; object-fit: contain; }
+        .brand-dark { display: none; }
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) .brand-light { display: none; }
+            :root:not([data-theme="light"]) .brand-dark { display: block; }
+        }
+        :root[data-theme="dark"] .brand-light { display: none; }
+        :root[data-theme="dark"] .brand-dark { display: block; }
+        h2 { font-size: 20px; font-weight: 600; margin: 36px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--bar-strip-fill); color: var(--text-heading); }
+        h3 { font-size: 16px; font-weight: 600; margin: 22px 0 6px; color: var(--text-heading); }
+        code { background: var(--surface-tint); padding: 1px 6px; border-radius: 4px; font: 13px/1.5 var(--font-mono); }
+        table { border-collapse: collapse; width: 100%; margin: 10px 0; background: var(--surface-card); }
+        th, td { border: 1px solid var(--line-hairline); padding: 7px 10px; text-align: left; vertical-align: top; }
+        th { background: var(--surface-tint); color: var(--text-heading); font-weight: 600; }
+        .tip { background: var(--surface-accent-soft); border-left: 4px solid var(--surface-accent); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+        .tip.warn { background: var(--surface-warn-soft); border-left-color: var(--line-warn); }
+        ul, ol { padding-left: 22px; }
+        a { color: var(--text-link); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+        a:hover { border-bottom-color: var(--bar-strip-fill); }
+
+        /* Einrichtungsassistent */
+        body { max-width: 720px; }
+        .lead { font-size: 17px; margin: 0 0 22px; }
+        .schritt { border: 1px solid var(--line-hairline); border-radius: 10px; background: var(--surface-card); margin: 0 0 14px; overflow: hidden; }
+        .schritt .kopf { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+        .schritt h2 { margin: 0; padding: 0; border: 0; font-size: 18px; flex: 1; }
+        .schritt .nr { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--surface-tint); color: var(--text-heading); border: 1px solid var(--line-default); }
+        .schritt .stand { flex: none; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--surface-tint); color: var(--text-muted); }
+        .schritt .inhalt { padding: 0 16px 14px 58px; }
+        .schritt .inhalt p { margin: 0 0 10px; }
+        .schritt.aktiv { border-color: var(--line-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-p) 22%, transparent); }
+        .schritt.aktiv .nr { background: var(--surface-accent); color: #fff; border-color: transparent; }
+        .schritt.aktiv .stand { background: var(--surface-accent); color: #fff; }
+        .schritt.fertig .nr { background: #2e9e5b; color: #fff; border-color: transparent; }
+        .schritt.fertig .stand { background: color-mix(in srgb, #2e9e5b 16%, transparent); color: light-dark(#1f7a45, #7fd3a2); }
+        .schritt.wartet, .schritt.entfaellt { opacity: .62; }
+        .zeile { display: flex; gap: 10px; align-items: baseline; margin: 4px 0; }
+        .zeile .marke { flex: none; width: 18px; text-align: center; font-weight: 700; color: var(--text-muted); }
+        .zeile.ok .marke { color: #2e9e5b; }
+        .zeile.offen .marke { color: #d9922b; }
+        button { font: 600 15px/1 var(--font-core); height: 36px; padding: 0 18px; margin: 10px 8px 0 0; border-radius: 999px; border: 1px solid var(--line-default); background: var(--surface-card); color: var(--text-body); cursor: pointer; }
+        button:hover { border-color: var(--line-accent); background: var(--surface-accent-soft); }
+        button.primaer { background: var(--surface-accent); color: #fff; border-color: transparent; }
+        button.primaer:hover { background: var(--brand-p-700); }
+        button:disabled { opacity: .55; cursor: default; }
+        .meldung { margin: 12px 0 0 !important; padding: 9px 12px; border-radius: 0 8px 8px 0; background: var(--surface-warn-soft); border-left: 4px solid var(--line-warn); }
+        .fertigbox { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: color-mix(in srgb, #2e9e5b 14%, transparent); border: 1px solid color-mix(in srgb, #2e9e5b 45%, transparent); }
+        .klein { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+        .fuss { margin-top: 22px; color: var(--text-muted); font-size: 14px; }
+    </style>
+</head>
+<body>
+    <h1><img class="brand-mark brand-light" src="icon32.png" alt=""><img class="brand-mark brand-dark" src="icon32.png" alt=""><span id="brandTitle">klToolbox – Einrichtung</span></h1>
+    <p class="lead">Ein paar Klicks, dann ist alles verbunden. Die Schritte kommen der Reihe nach – der jeweils nächste ist hervorgehoben.</p>
+    <div id="schritte"></div>
+    <p class="fuss"><a href="options.html" id="zuOptionen">Alle Einstellungen</a> · <a href="help.html" id="zuHilfe">Hilfe</a></p>
+    <script src="seite-basis.js"></script>
+    <script src="setup.js"></script>
+</body>
+</html>

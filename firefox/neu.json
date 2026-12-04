@@ -1,0 +1,29 @@
+{
+    "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
+    "eintraege": [
+        {
+            "v": "3.57.0",
+            "d": "04.12.2026",
+            "p": [
+                "Einrichtungsassistent: führt Schritt für Schritt durch alle nötigen Zugriffe und die Microsoft-Anmeldung. Zu finden in den Optionen ganz oben unter „Einrichtungsassistent starten“.",
+                "„Was ist neu?“: Nach einem Update zeigt die Erweiterung einmalig die wichtigsten Neuerungen – im Ticketsystem und im Popup."
+            ]
+        },
+        {
+            "v": "3.56.0",
+            "d": "04.12.2026",
+            "p": [
+                "Gerät und Monitoring im Ticket: Oben in der Ticket-Leiste stehen das Gerät des Ansprechpartners (online oder offline, ein Klick öffnet es) und der Monitoring-Status des Kunden. Voraussetzung ist die eingerichtete Monitoring-Anbindung.",
+                "Passen mehrere Geräte zum Ansprechpartner, öffnet der Knopf eine Liste; dabei steht, worüber das Gerät zugeordnet wurde."
+            ]
+        },
+        {
+            "v": "3.52.0",
+            "d": "03.12.2026",
+            "p": [
+                "Anrede: Ist der Name nicht eindeutig zu erkennen, erscheint am Anrede-Knopf eine kleine Auswahl statt einer geratenen Anrede.",
+                "Mehrere Empfänger werden erkannt – zur Wahl stehen eine gemeinsame Anrede und die einzelnen Anreden."
+            ]
+        }
+    ]
+}

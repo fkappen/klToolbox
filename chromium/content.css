@@ -1004,3 +1004,9 @@ tr.__klt_cursor > td:first-child {
     white-space: nowrap;
     z-index: 3;
 }
+
+/* Karte "Was ist neu?" nach einem Update */
+#__klt_neu { right: 16px; bottom: 16px; width: 360px; max-width: calc(100vw - 32px); overflow: hidden; }
+#__klt_neu ul { margin: 10px 14px 4px 14px; padding-left: 18px; font: 400 14px/1.45 var(--font-core); }
+#__klt_neu li { margin: 5px 0; }
+#__klt_neu .klt-neu-fuss { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px 12px; }

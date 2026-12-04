@@ -1,6 +1,6 @@
 // Version
-// version = "2.8.0"  (Modul Popup, klToolbox)
-// datum   = "2026-11-11"
+// version = "2.9.0"  (Modul Popup, klToolbox)
+// datum   = "2026-12-04"
 // autor   = "FK"
 //
 // Popup am Extension-Icon: Start-Leiste, Schnellzugriffe (Favicons),
@@ -905,3 +905,82 @@ try {
 } catch (err) {
     console.warn("klToolbox: Popup-Start fehlgeschlagen:", err);
 }
+
+// ---------------------------------------------------------------- Hinweise
+// Oben im Popup: Einrichtung unvollstaendig (Microsoft 365 hinterlegt, aber
+// nicht verbunden) und Neuerungen nach einem Update (einmalig).
+(function () {
+    const box = document.getElementById("hinweisBox");
+    if (!box) {
+        return;
+    }
+    function karte(titel, punkte, knoepfe) {
+        const k = document.createElement("div");
+        k.className = "hinweis";
+        const t = document.createElement("b");
+        t.textContent = titel;
+        k.appendChild(t);
+        if (punkte.length === 1) {
+            k.appendChild(document.createTextNode(punkte[0]));
+        } else if (punkte.length > 1) {
+            const ul = document.createElement("ul");
+            for (const p of punkte) {
+                const li = document.createElement("li");
+                li.textContent = p;
+                ul.appendChild(li);
+            }
+            k.appendChild(ul);
+        }
+        const hz = document.createElement("div");
+        hz.className = "hz";
+        for (const kn of knoepfe) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = kn[0];
+            if (kn[2]) {
+                b.className = "hp";
+            }
+            b.addEventListener("click", () => kn[1](k));
+            hz.appendChild(b);
+        }
+        k.appendChild(hz);
+        box.appendChild(k);
+    }
+    try {
+        chrome.runtime.sendMessage({ type: "m365Status" }, (st) => {
+            if (chrome.runtime.lastError || !st || !st.ok) {
+                return;
+            }
+            if (st.configured && st.identity && (!st.connected || !st.permission)) {
+                karte("Einrichtung noch nicht abgeschlossen",
+                    ["Microsoft 365 ist noch nicht verbunden. Der Assistent führt in wenigen Klicks durch."],
+                    [["Einrichtung starten", () => {
+                        chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+                        window.close();
+                    }, true]]);
+            }
+        });
+        chrome.runtime.sendMessage({ type: "neuOffen" }, (res) => {
+            if (chrome.runtime.lastError || !res || !res.ok || !Array.isArray(res.eintraege) || res.eintraege.length === 0) {
+                return;
+            }
+            const punkte = [];
+            for (const e of res.eintraege) {
+                for (const p of e.p) {
+                    punkte.push(String(p));
+                }
+            }
+            const mehr = punkte.length > 3;
+            karte("Neu in Version " + res.version, punkte.slice(0, 3).concat(mehr ? ["…"] : []), [
+                ["Alle Neuerungen", () => {
+                    chrome.runtime.sendMessage({ type: "neuSeite" }, () => window.close());
+                }, false],
+                ["OK", (k) => {
+                    chrome.runtime.sendMessage({ type: "neuGesehen" }, () => k.remove());
+                }, true]
+            ]);
+        });
+    } catch (err) {
+        console.warn("klToolbox: Hinweise im Popup nicht ladbar:", err);
+    }
+})();

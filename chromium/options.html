@@ -63,6 +63,10 @@
     <h2>Status</h2>
     <fieldset>
         <div id="statusList" class="status-list"></div>
+        <div class="toolbar">
+            <button id="setupStart" class="primary" title="Führt der Reihe nach durch alle nötigen Zugriffe und die Microsoft-Anmeldung">Einrichtungsassistent starten</button>
+            <button id="neuZeigen" class="secondary">Was ist neu?</button>
+        </div>
     </fieldset>
 
     <!-- ================================================== Module -->
@@ -416,6 +420,10 @@
 
     <div class="hint">Rücksprungadresse dieses Browsers für die App-Registrierung: <code id="m365Redirect">–</code><br>Sie hängt an der Erweiterungs-ID und ist je Browser verschieden (Chrome/Edge/Brave gleich bei Store-Installation; Firefox eigene Adresse). Alle benötigten Adressen in der App-Registrierung unter „Single-Page Application“ eintragen.</div>
 
+    <div class="hint"><b>Verbinden – am einfachsten mit dem Assistenten:</b> Er fragt die nötigen Zugriffe ab, meldet bei Microsoft an und prüft das Ergebnis. „Verbinden“ unten macht dasselbe ohne Erklärung.</div>
+    <div class="toolbar">
+        <button id="setupStart2" class="primary">Einrichtungsassistent starten</button>
+    </div>
     <div class="toolbar">
         <button id="saveM365" class="primary">Speichern</button>
         <button id="m365Connect" class="secondary">Verbinden</button>

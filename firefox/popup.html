@@ -183,6 +183,13 @@
         body.panel .grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
         body.panel #chatFrame { display: block; flex: 1; min-height: 280px; width: 100%; border: 0; border-top: 1px solid var(--line-hairline); }
         body.panel #openChat { display: none !important; }
+        /* Hinweise oben: unvollstaendige Einrichtung, Neuerungen nach Update */
+        .hinweis { margin: 0 0 10px; padding: 9px 11px; border-radius: 8px; background: var(--surface-accent-soft); border: 1px solid var(--line-hairline); font-size: 13px; line-height: 1.4; }
+        .hinweis b { display: block; margin-bottom: 3px; color: var(--text-heading); }
+        .hinweis ul { margin: 2px 0 0; padding-left: 16px; }
+        .hinweis .hz { display: flex; gap: 6px; justify-content: flex-end; margin-top: 7px; }
+        .hinweis .hz button { font: 600 12px/1 var(--font-core); height: 26px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-default); background: var(--surface-card); color: var(--text-body); cursor: pointer; }
+        .hinweis .hz button.hp { background: var(--surface-accent); color: #fff; border-color: transparent; }
     </style>
 </head>
 <body>
@@ -197,6 +204,7 @@
     </div>
 
     <div class="content">
+        <div id="hinweisBox"></div>
         <div id="kontext"></div>
         <div id="sectionsHost"></div>
 

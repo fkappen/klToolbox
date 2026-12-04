@@ -61,6 +61,10 @@
         {
           "version": "3.56.1",
           "update_link": "https://github.com/fkappen/klToolbox/releases/download/v3.56.1/kl-toolbox-firefox-v3.56.1.xpi"
+        },
+        {
+          "version": "3.57.1",
+          "update_link": "https://github.com/fkappen/klToolbox/releases/download/v3.57.1/kl-toolbox-firefox-v3.57.1.xpi"
         }
       ]
     }

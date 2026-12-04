@@ -1,6 +1,6 @@
 // Version
-// version = "1.17.0"
-// datum   = "2026-12-03"
+// version = "1.18.0"
+// datum   = "2026-12-04"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -2398,6 +2398,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 const neu = await m365Authorize(cfg, true, (alt && alt.account && alt.account.upn) ? alt.account.upn : "", false);
                 await m365MerkeFehler("");
                 sendResponse({ ok: true, account: neu.account });
+            } else if (msg.type === "m365Check") {
+                // Einrichtungsassistent: gilt die Anmeldung noch? (Token-Abruf
+                // ohne Fenster; Fehler = abgelaufen bzw. nicht verbunden)
+                await m365AccessToken(false);
+                sendResponse({ ok: true });
             } else if (msg.type === "m365Logout") {
                 await chrome.storage.local.remove("m365Auth");
                 sendResponse({ ok: true });
@@ -2436,6 +2441,86 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 error: (err && err.message) ? err.message : String(err),
                 reauth: !!(err && err.m365Expired)
             });
+        }
+    })();
+    return true;
+});
+
+// ---------------------------------------------------------------- Was ist neu
+//
+// Nach einem Update merkt sich die Erweiterung die zuvor installierte Version
+// (neuSeit). Ticket-Modul und Popup fragen "neuOffen" und zeigen einmalig alle
+// Eintraege aus neu.json, die neuer sind. "neuGesehen" raeumt den Merker ab.
+// Updates ohne passenden Eintrag bleiben stumm.
+chrome.runtime.onInstalled.addListener((details) => {
+    if (!details || details.reason !== "update" || !details.previousVersion) {
+        return;
+    }
+    chrome.storage.local.get({ neuSeit: "" }, (s) => {
+        // aeltesten Stand behalten, falls mehrere Updates ungelesen bleiben
+        if (!s.neuSeit) {
+            chrome.storage.local.set({ neuSeit: String(details.previousVersion) });
+        }
+    });
+});
+
+function neuVergleich(a, b) {
+    const x = String(a).split(".");
+    const y = String(b).split(".");
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+        if (d !== 0) {
+            return d;
+        }
+    }
+    return 0;
+}
+
+let neuCache = null;
+async function neuDaten() {
+    if (!neuCache) {
+        const res = await fetch(chrome.runtime.getURL("neu.json"));
+        if (!res.ok) {
+            throw new Error("neu.json nicht ladbar (HTTP " + res.status + ")");
+        }
+        const d = await res.json();
+        neuCache = (d && Array.isArray(d.eintraege) ? d.eintraege : [])
+            .filter((e) => e && typeof e.v === "string" && Array.isArray(e.p));
+    }
+    return neuCache;
+}
+
+async function neuOffen() {
+    const s = await new Promise((resolve) => chrome.storage.local.get({ neuSeit: "" }, resolve));
+    const version = chrome.runtime.getManifest().version;
+    if (!s.neuSeit) {
+        return { ok: true, version: version, eintraege: [] };
+    }
+    const eintraege = (await neuDaten()).filter((e) => neuVergleich(e.v, s.neuSeit) > 0);
+    if (eintraege.length === 0) {
+        await chrome.storage.local.remove("neuSeit");
+    }
+    return { ok: true, version: version, eintraege: eintraege };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || (msg.type !== "neuOffen" && msg.type !== "neuGesehen" && msg.type !== "neuSeite")) {
+        return false;
+    }
+    (async () => {
+        try {
+            if (msg.type === "neuOffen") {
+                sendResponse(await neuOffen());
+                return;
+            }
+            await chrome.storage.local.remove("neuSeit");
+            if (msg.type === "neuSeite") {
+                await chrome.tabs.create({ url: chrome.runtime.getURL("neu.html") });
+            }
+            sendResponse({ ok: true });
+        } catch (err) {
+            console.warn("klToolbox: Was ist neu:", err);
+            sendResponse({ ok: false, error: String(err && err.message || err) });
         }
     })();
     return true;
