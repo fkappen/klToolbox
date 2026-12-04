@@ -1,5 +1,5 @@
 // Version
-// version = "1.15.0"  (Modul Ticket-Extras, klToolbox)
+// version = "1.15.2"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -1820,28 +1820,49 @@
         };
         // rest = weitere Versuche, solange die API "cipp.pending" meldet
         // (Benutzerliste des Kunden wird dort gerade erst geladen)
+        // sichtbarer Hinweis statt leerer Leiste (Wunsch 2026-12-04); Klick
+        // fragt erneut (Fehler merkt der Hintergrund-Dienst eine Minute)
+        const melde = (grund) => {
+            if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+                return;
+            }
+            console.info("klToolbox: Monitoring-Daten nicht verfügbar:", grund);
+            zeile.textContent = "";
+            schliesseTiMenu();
+            const h = tiKnopf("triangle-alert", "Monitoring nicht erreichbar",
+                String(grund).slice(0, 300) + "\nKlick: erneut versuchen", "", "__klt_ti_aus");
+            h.classList.remove("__klt_ti_ohne");
+            h.addEventListener("click", () => {
+                zeile.dataset.stand = "";
+                ensureTicketInfo();
+            });
+            zeile.appendChild(h);
+            zeile.hidden = false;
+        };
         const frage = (rest) => {
+            // Bleibt die Antwort aus (Hintergrund-Dienst haengt, z. B. an der
+            // Anmeldung), darf die Leiste nicht still leer bleiben
+            let da = false;
+            const wache = setTimeout(() => {
+                if (!da && zeile.childNodes.length === 0) {
+                    melde("Keine Antwort der Erweiterung nach 20 Sekunden.");
+                }
+            }, 20000);
             chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh }, (res) => {
-                if (chrome.runtime.lastError || !zeile.isConnected || zeile.dataset.stand !== stand) {
+                da = true;
+                clearTimeout(wache);
+                if (chrome.runtime.lastError) {
+                    if (zeile.childNodes.length === 0) {
+                        melde("Die Erweiterung hat nicht geantwortet: " + String(chrome.runtime.lastError.message || ""));
+                    }
+                    return;
+                }
+                if (!zeile.isConnected || zeile.dataset.stand !== stand) {
                     return;
                 }
                 if (!res || !res.ok || !res.data) {
                     if (res && res.error) {
-                        console.info("klToolbox: Monitoring-Daten nicht verfügbar:", res.error);
-                        // sichtbarer Hinweis statt leerer Leiste (Wunsch
-                        // 2026-12-04); Klick fragt erneut (Fehler merkt der
-                        // Hintergrund-Dienst eine Minute)
-                        zeile.textContent = "";
-                        schliesseTiMenu();
-                        const h = tiKnopf("triangle-alert", "Monitoring nicht erreichbar",
-                            String(res.error).slice(0, 300) + "\nKlick: erneut versuchen", "", "__klt_ti_aus");
-                        h.classList.remove("__klt_ti_ohne");
-                        h.addEventListener("click", () => {
-                            zeile.dataset.stand = "";
-                            ensureTicketInfo();
-                        });
-                        zeile.appendChild(h);
-                        zeile.hidden = false;
+                        melde(res.error);
                     }
                     return;
                 }
@@ -1859,6 +1880,22 @@
             frage(2);
         } catch (err) {
             console.warn("klToolbox: Monitoring-Daten nicht abrufbar:", err);
+            // Haeufigster Grund (2026-12-04): die Erweiterung wurde neu
+            // geladen oder aktualisiert, waehrend diese Seite offen war -
+            // dann erreicht die Seite die Erweiterung nicht mehr, bis sie
+            // neu geladen wird. Sichtbar sagen statt leer bleiben.
+            zeile.textContent = "";
+            const h = tiKnopf("refresh-cw", "klToolbox: Seite neu laden",
+                "Die Erweiterung wurde neu geladen oder aktualisiert. Diese Seite erreicht sie erst nach dem Neuladen (F5) wieder.\n" +
+                String(err && err.message || err).slice(0, 200) + "\nKlick: Seite neu laden", "", "__klt_ti_aus");
+            h.classList.remove("__klt_ti_ohne");
+            h.addEventListener("click", () => {
+                if (confirm("Seite jetzt neu laden? Nicht gespeicherte Eingaben im Ticket gehen verloren.")) {
+                    location.reload();
+                }
+            });
+            zeile.appendChild(h);
+            zeile.hidden = false;
         }
     }
 

@@ -1,5 +1,5 @@
 // Version
-// version = "1.20.0"
+// version = "1.20.1"
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -1714,11 +1714,23 @@ async function tiTokenAbruf(m, scope) {
         throw new Error("Nicht mit Microsoft 365 verbunden.");
     }
     const body = new URLSearchParams({ client_id: m.clientId, scope: scope, grant_type: "refresh_token", refresh_token: auth.refreshToken });
-    const res = await fetch("https://login.microsoftonline.com/" + encodeURIComponent(m.tenant) + "/oauth2/v2.0/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: body.toString()
-    });
+    // mit Zeitlimit: eine haengende Anmeldung wuerde sonst jede weitere
+    // Abfrage mit aufhalten (tiSitzungLaeuft)
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), TI_TIMEOUT_MS);
+    let res = null;
+    try {
+        res = await fetch("https://login.microsoftonline.com/" + encodeURIComponent(m.tenant) + "/oauth2/v2.0/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+            signal: ac.signal
+        });
+    } catch (err) {
+        throw new Error(err && err.name === "AbortError" ? "Microsoft-Anmeldung antwortet nicht (Zeitlimit)." : "Microsoft-Anmeldung nicht erreichbar.");
+    } finally {
+        clearTimeout(timer);
+    }
     let data = {};
     try {
         data = await res.json();
