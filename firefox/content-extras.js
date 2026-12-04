@@ -1,5 +1,5 @@
 // Version
-// version = "1.7.4"  (Modul Ticket-Extras, klToolbox)
+// version = "1.9.0"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-03"
 // autor   = "FK"
 //
@@ -426,95 +426,207 @@
         rdpBenutzername: "RDP-Benutzer"
     };
 
-    function tiElement(text, url, titel, klasse) {
-        const ok = typeof url === "string" && /^https:\/\//i.test(url);
-        const el = document.createElement(ok ? "a" : "span");
-        el.textContent = String(text);
-        if (ok) {
-            el.href = url;
-            el.target = "_blank";
-            el.rel = "noopener noreferrer";
+    function tiHttps(url) {
+        return typeof url === "string" && /^https:\/\//i.test(url);
+    }
+
+    function tiOeffnen(url) {
+        if (tiHttps(url)) {
+            window.open(url, "_blank", "noopener,noreferrer");
         }
+    }
+
+    // Knopf im Stil der Ticket-Leiste (wie "Termin"); ohne https-Ziel bleibt
+    // er eine reine Anzeige.
+    function tiKnopf(icon, text, titel, url, klasse) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ap-button light __tt_tbtn __klt_ti_btn" + (klasse ? " " + klasse : "");
+        klIconText(b, icon, String(text));
         if (titel) {
-            el.title = titel;
+            b.title = titel;
         }
-        if (klasse) {
-            el.className = klasse;
+        if (tiHttps(url)) {
+            b.addEventListener("click", () => tiOeffnen(url));
+        } else {
+            b.classList.add("__klt_ti_ohne");
         }
+        return b;
+    }
+
+    function tiPunkt(online) {
+        const punkt = document.createElement("span");
+        punkt.className = "__klt_ti_punkt" + (online ? " an" : "");
+        return punkt;
+    }
+
+    function tiLeise(text) {
+        const el = document.createElement("span");
+        el.className = "__klt_ti_leise";
+        el.textContent = String(text);
         return el;
     }
 
+    function tiGeraetInfo(g) {
+        const info = [];
+        if (typeof g.online === "boolean") {
+            info.push(g.online ? "online" : "offline");
+        }
+        if (typeof g.os === "string" && g.os) {
+            info.push(g.os);
+        }
+        const gesehen = new Date(g.lastContact);
+        if (g.lastContact && !isNaN(gesehen.getTime())) {
+            info.push("zuletzt gesehen " + gesehen.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }));
+        }
+        if (TI_ZUORDNUNG[g.matchedBy]) {
+            info.push("Zuordnung: " + TI_ZUORDNUNG[g.matchedBy]);
+        }
+        return info;
+    }
+
+    function schliesseTiMenu() {
+        const p = document.getElementById("__klt_ti_menu");
+        if (p) {
+            p.remove();
+            return true;
+        }
+        return false;
+    }
+
+    // Liste aller Geraete des Ansprechpartners (ab zwei Geraeten)
+    function zeigeTiMenu(anchor, geraete, orgUrl, unsicher) {
+        if (schliesseTiMenu()) {
+            return;
+        }
+        const panel = document.createElement("div");
+        panel.id = "__klt_ti_menu";
+        panel.className = "klt-panel klt-scope";
+        for (const g of geraete) {
+            const b = document.createElement("button");
+            b.type = "button";
+            if (typeof g.online === "boolean") {
+                b.appendChild(tiPunkt(g.online));
+            }
+            const name = document.createElement("span");
+            name.textContent = g.name;
+            b.appendChild(name);
+            const kurz = [];
+            if (typeof g.online === "boolean") {
+                kurz.push(g.online ? "online" : "offline");
+            }
+            if (TI_ZUORDNUNG[g.matchedBy]) {
+                kurz.push(TI_ZUORDNUNG[g.matchedBy]);
+            }
+            if (kurz.length > 0) {
+                b.appendChild(tiLeise(kurz.join(" · ")));
+            }
+            b.title = tiGeraetInfo(g).join("\n");
+            if (tiHttps(g.url)) {
+                b.addEventListener("click", () => {
+                    schliesseTiMenu();
+                    tiOeffnen(g.url);
+                });
+            } else {
+                b.disabled = true;
+            }
+            panel.appendChild(b);
+        }
+        if (tiHttps(orgUrl)) {
+            const k = document.createElement("button");
+            k.type = "button";
+            klIconText(k, "building-2", "Kunde in NinjaOne", 15);
+            k.addEventListener("click", () => {
+                schliesseTiMenu();
+                tiOeffnen(orgUrl);
+            });
+            panel.appendChild(k);
+        }
+        if (unsicher) {
+            const hint = document.createElement("div");
+            hint.className = "klt-foot";
+            hint.textContent = unsicher;
+            panel.appendChild(hint);
+        }
+        document.documentElement.appendChild(panel);
+        const r = anchor.getBoundingClientRect();
+        const w = panel.offsetWidth || 260;
+        panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+        if (r.top < window.innerHeight / 2) {
+            panel.style.top = (r.bottom + 6) + "px";
+        } else {
+            panel.style.bottom = (window.innerHeight - r.top + 6) + "px";
+        }
+    }
+
+    document.addEventListener("mousedown", (e) => {
+        const p = document.getElementById("__klt_ti_menu");
+        if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest(".__klt_ti_mehr"))) {
+            schliesseTiMenu();
+        }
+    }, true);
+
+    // Anzeige als Knoepfe im Stil der Ticket-Leiste (Wunsch 2026-12-04):
+    // ein Geraet = ein Knopf, mehrere = ein Knopf mit Liste, kein Geraet =
+    // Knopf auf den Kunden; dahinter der Monitoring-Status.
     function zeigeTicketInfo(zeile, data) {
         zeile.textContent = "";
+        schliesseTiMenu();
         const ninja = (data && typeof data.ninja === "object" && data.ninja) || {};
         const prtg = (data && typeof data.prtg === "object" && data.prtg) || {};
-        const geraete = (ninja.status === "ok" && Array.isArray(ninja.devices)) ? ninja.devices.slice(0, 3) : [];
-        for (const g of geraete) {
-            if (!g || typeof g.name !== "string" || !g.name) {
-                continue;
-            }
-            const teil = document.createElement("span");
-            teil.className = "__klt_ti_pille";
-            const hatStatus = typeof g.online === "boolean";
-            if (hatStatus) {
-                const punkt = document.createElement("span");
-                punkt.className = "__klt_ti_punkt" + (g.online ? " an" : "");
-                teil.appendChild(punkt);
-            }
-            const info = [];
-            if (typeof g.os === "string" && g.os) {
-                info.push(g.os);
-            }
-            const gesehen = new Date(g.lastContact);
-            if (g.lastContact && !isNaN(gesehen.getTime())) {
-                info.push("zuletzt gesehen " + gesehen.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }));
-            }
-            if (TI_ZUORDNUNG[g.matchedBy]) {
-                info.push("Zuordnung: " + TI_ZUORDNUNG[g.matchedBy]);
-            }
-            teil.appendChild(tiElement(g.name, g.url, info.join("\n")));
-            if (hatStatus) {
-                teil.appendChild(tiElement(g.online ? "online" : "offline", "", "", "__klt_ti_leise"));
-            }
-            // Art der Zuordnung sichtbar zeigen (Wunsch 2026-12-03)
-            if (TI_ZUORDNUNG[g.matchedBy]) {
-                teil.appendChild(tiElement("· " + TI_ZUORDNUNG[g.matchedBy], "",
-                    "So wurde das Gerät dem Ansprechpartner zugeordnet", "__klt_ti_leise"));
-            }
-            zeile.appendChild(teil);
+        const geraete = (ninja.status === "ok" && Array.isArray(ninja.devices))
+            ? ninja.devices.filter((g) => g && typeof g.name === "string" && g.name).slice(0, 10) : [];
+        const orgUrl = (ninja.status === "ok" && ninja.org && tiHttps(ninja.org.url)) ? ninja.org.url : "";
+        let unsicher = "";
+        if (typeof ninja.initials === "string" && ninja.initials) {
+            unsicher = "Treffer nur über das Kürzel „" + ninja.initials + "“ aus den Initialen – unsicher";
+        } else if (ninja.ambiguous === true) {
+            unsicher = "Mehrere Geräte passen zum Ansprechpartner – nicht eindeutig";
         }
-        if (zeile.childElementCount > 0) {
-            if (typeof ninja.initials === "string" && ninja.initials) {
-                zeile.appendChild(tiElement("Kürzel " + ninja.initials, "", "Treffer nur über das Kürzel aus den Initialen – unsicher", "__klt_ti_leise"));
-            } else if (ninja.ambiguous === true) {
-                zeile.appendChild(tiElement("nicht eindeutig", "", "Mehrere Geräte passen zum Ansprechpartner", "__klt_ti_leise"));
+        if (geraete.length === 1) {
+            const g = geraete[0];
+            const info = tiGeraetInfo(g);
+            if (unsicher) {
+                info.push(unsicher);
             }
-        } else if (ninja.status === "ok" && ninja.org && typeof ninja.org.url === "string" && /^https:\/\//i.test(ninja.org.url)) {
-            // Kein Geraet gefunden: eigene Pille mit Link auf den Kunden (Wunsch 2026-12-03)
-            const ohne = document.createElement("span");
-            ohne.className = "__klt_ti_pille";
-            ohne.appendChild(tiElement("NinjaOne Kunde", ninja.org.url,
-                "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen"));
-            ohne.appendChild(tiElement("· kein Gerät", "",
-                "Dem Ansprechpartner konnte kein Gerät zugeordnet werden", "__klt_ti_leise"));
-            zeile.appendChild(ohne);
+            const b = tiKnopf("monitor", g.name, info.join("\n"), g.url);
+            if (typeof g.online === "boolean") {
+                b.appendChild(tiPunkt(g.online));
+            }
+            const art = TI_ZUORDNUNG[g.matchedBy] || "";
+            if (art || unsicher) {
+                b.appendChild(tiLeise(art + (unsicher ? (art ? " " : "") + "?" : "")));
+            }
+            zeile.appendChild(b);
+        } else if (geraete.length > 1) {
+            const b = tiKnopf("monitor", geraete.length + " Geräte",
+                "Geräte des Ansprechpartners anzeigen" + (unsicher ? "\n" + unsicher : ""), "", "__klt_ti_mehr");
+            b.classList.remove("__klt_ti_ohne");
+            b.appendChild(tiPunkt(geraete.some((g) => g.online === true)));
+            if (unsicher) {
+                b.appendChild(tiLeise("?"));
+            }
+            b.addEventListener("click", () => zeigeTiMenu(b, geraete, orgUrl, unsicher));
+            zeile.appendChild(b);
+        } else if (orgUrl) {
+            zeile.appendChild(tiKnopf("building-2", "NinjaOne Kunde",
+                "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", orgUrl));
         }
         const fehler = Number(prtg.fehler);
-        // prtg.url = Link auf den Kunden im Monitoring (sobald die API ihn
-        // liefert); ohne ihn fuehrt die Fehler-Pille auf den ersten Sensor.
-        const prtgKunde = (typeof prtg.url === "string" && /^https:\/\//i.test(prtg.url)) ? prtg.url : "";
+        // prtg.url = Link auf den Kunden im Monitoring; ohne ihn fuehrt der
+        // Fehler-Knopf auf den ersten Sensor.
+        const prtgKunde = tiHttps(prtg.url) ? prtg.url : "";
         if (prtg.status === "ok" && isFinite(fehler) && fehler > 0) {
             const items = Array.isArray(prtg.items) ? prtg.items : [];
             const liste = items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
                 .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x);
             const ziel = prtgKunde || (items.length > 0 && items[0] ? items[0].url : "");
-            zeile.appendChild(tiElement("PRTG: " + fehler + " Fehler", ziel,
-                liste.join("\n") + (fehler > liste.length ? "\n…" : ""), "__klt_ti_pille __klt_ti_fehler"));
+            zeile.appendChild(tiKnopf("triangle-alert", "PRTG: " + fehler + " Fehler",
+                liste.join("\n") + (fehler > liste.length ? "\n…" : ""), ziel, "__klt_ti_fehler"));
         } else if (prtg.status === "ok" && fehler === 0) {
-            // Status immer zeigen (Wunsch 2026-12-03): 0 = kein Sensor im Fehler
-            zeile.appendChild(tiElement("PRTG ok", prtgKunde,
+            zeile.appendChild(tiKnopf("shield-check", "PRTG ok",
                 "Kein Sensor dieses Kunden im Zustand Fehler. Warnungen und pausierte Sensoren sind nicht enthalten; " +
-                "Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.", "__klt_ti_pille __klt_ti_gut"));
+                "Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.", prtgKunde, "__klt_ti_gut"));
         }
         zeile.hidden = zeile.childNodes.length === 0;
     }
@@ -523,8 +635,19 @@
         const feld = aktiv("ftCockpit") ? duFeld() : null;
         const box = (feld && feld.host) ? feld.host.parentElement : null;
         const kunde = box ? klDuKunde() : "";
+        // Platz: in der Ticket-Leiste vor "Termin" (Wunsch 2026-12-04, wirkt
+        // wie aus einem Guss). Die Leiste des Fensters suchen, in dem das
+        // Ansprechpartner-Feld liegt; ohne Leiste bleibt die Zeile am Feld.
+        let leiste = null;
+        for (let el = box; el && el !== document.body && !leiste; el = el.parentElement) {
+            const tb = el.querySelector(".ap-toolbar--fullscreen-at-top");
+            if (tb) {
+                leiste = tb.firstElementChild || tb;
+            }
+        }
+        const ziel = leiste || box;
         for (const z of document.querySelectorAll(".__klt_ti")) {
-            if (!box || !kunde || z.parentElement !== box) {
+            if (!box || !kunde || z.parentElement !== ziel) {
                 z.remove();
             }
         }
@@ -537,16 +660,26 @@
         }
         const roh = (feld.input.value || feld.input.getAttribute("value") || "").trim();
         let zeile = null;
-        for (const z of box.children) {
+        for (const z of ziel.children) {
             if (z.classList.contains("__klt_ti")) {
                 zeile = z;
             }
         }
         if (!zeile) {
             zeile = document.createElement("div");
-            zeile.className = "__klt_ti";
+            zeile.className = leiste ? "__klt_ti __klt_ti_leiste" : "__klt_ti";
             zeile.hidden = true;
-            box.appendChild(zeile);
+            let vor = null;
+            if (leiste) {
+                for (const k of leiste.children) {
+                    if (!vor && k.classList.contains("__tt_tbtn")) {
+                        vor = k;
+                    }
+                }
+            }
+            // ohne Knopf (alle abgeschaltet) ans Ende; spaeter angelegte
+            // Knoepfe haengen sich dahinter an
+            ziel.insertBefore(zeile, vor);
         }
         const stand = kunde + "|" + roh;
         // nur bei Aenderung fragen und schreiben (Observer-Schleife!)
@@ -1341,7 +1474,7 @@
     function onKey(e) {
         // Esc schliesst zuerst das Teilen-Menue (ohne dass das Ticketsystem
         // seine "Aenderungen verwerfen?"-Rueckfrage zeigt)
-        if (e.key === "Escape" && (schliesseTeilen() || schliesseRoulette())) {
+        if (e.key === "Escape" && (schliesseTeilen() || schliesseTiMenu() || schliesseRoulette())) {
             e.preventDefault();
             e.stopPropagation();
             return;

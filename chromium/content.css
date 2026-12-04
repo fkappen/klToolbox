@@ -413,6 +413,10 @@ a.__klt_tel .klt-ico { margin-right: 3px; }
     white-space: nowrap;
     font-weight: 600;
 }
+/* Die eigenen Knoepfe machen den rechts ausgerichteten Leisten-Block breiter;
+   die Blaetter-Anzeige (n / m) darueber stand dadurch an dessen linkem Rand
+   statt ganz rechts. Mit Knoepfen in der Leiste wieder rechts ausrichten. */
+.ap-toolbar--fullscreen-at-top > div:has(> .__tt_tbtn) > div:first-child { justify-content: flex-end; }
 /* Abstand per margin: das Ticketsystem ueberschreibt display/gap seiner Knoepfe */
 .__tt_tbtn .klt-ico { color: var(--klt-brand-p, #46626F); margin-right: 5px; }
 .__vorlagen_tbtn .klt-ico { color: var(--klt-brand-p, #46626F); }
@@ -586,39 +590,39 @@ tr.__klt_cursor > td:first-child {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 6px;
-    margin: 0 0 0 8px;
-    font-size: 12px;
-    line-height: 1;
-    color: #4a5560;
+    margin: 0;
 }
 .__klt_ti[hidden] { display: none; }
-.__klt_ti a { color: var(--klt-brand-p, #46626F); text-decoration: none; font-weight: 600; }
-.__klt_ti a:hover { text-decoration: underline; }
-.__klt_ti_pille, .__klt_ti a.__klt_ti_pille {
+/* Links NEBEN die Leiste gehaengt statt hinein: so wird die Leiste nicht
+   breiter und die Blaetter-Anzeige (n / m) bleibt ueber "Termin" stehen. */
+.ap-toolbar--fullscreen-at-top > div:has(> .__klt_ti_leiste) { position: relative; }
+.__klt_ti.__klt_ti_leiste {
     display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 20px;
-    padding: 0 9px;
-    box-sizing: border-box;
-    border: 1px solid #cfd6dc;
-    border-radius: 999px;
-    background: #fff;
+    position: absolute;
+    right: 100%;
+    bottom: 0;
+    flex-wrap: nowrap;
     white-space: nowrap;
 }
-.__klt_ti_pille a { font-weight: 600; }
-.__klt_ti_punkt { width: 8px; height: 8px; border-radius: 50%; background: #9aa4ad; flex: 0 0 auto; }
-.__klt_ti_punkt.an { background: #2e9e5b; }
-.__klt_ti_leise, .__klt_ti a.__klt_ti_leise { color: #7a858f; font-weight: 400; }
-.__klt_ti_fehler, .__klt_ti a.__klt_ti_fehler {
-    border-color: #c0392b;
-    background: #c0392b;
-    color: #fff;
-    font-weight: 600;
+.__klt_ti.__klt_ti_leiste[hidden] { display: none; }
+/* Knoepfe wie "Termin" (Klasse __tt_tbtn); nur Zusaetze */
+.__klt_ti_btn.__klt_ti_ohne { cursor: default; }
+.__klt_ti_punkt {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #9aa4ad;
+    flex: 0 0 auto;
 }
-.__klt_ti_gut, .__klt_ti a.__klt_ti_gut { border-color: #b9dcc6; color: #1f7a45; }
-.__klt_ti_gut::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2e9e5b; }
+.__klt_ti_punkt.an { background: #2e9e5b; }
+.__klt_ti_leise { margin-left: 6px; color: #7a858f; font-weight: 400; }
+.__klt_ti .__klt_ti_btn.__klt_ti_fehler,
+.__klt_ti .__klt_ti_btn.__klt_ti_fehler .klt-ico { color: #c0392b; }
+.__klt_ti .__klt_ti_btn.__klt_ti_gut .klt-ico { color: #2e9e5b; }
+#__klt_ti_menu button .__klt_ti_punkt { margin-left: 0; }
+#__klt_ti_menu button .__klt_ti_leise { margin-left: auto; padding-left: 12px; font-size: 12px; }
 .__klt_du_btn {
     display: inline-flex;
     align-items: center;
@@ -646,7 +650,7 @@ tr.__klt_cursor > td:first-child {
 /* Teilen: Knopf im Projektfenster + Menue */
 .__klt_share_pbtn { margin-right: 6px; }
 .__klt_share_pbtn .klt-ico { margin-right: 5px; }
-#__klt_share {
+#__klt_share, #__klt_ti_menu {
     z-index: 2147483646;
     padding: 6px;
     display: flex;
@@ -654,7 +658,7 @@ tr.__klt_cursor > td:first-child {
     gap: 2px;
     min-width: 230px;
 }
-#__klt_share button {
+#__klt_share button, #__klt_ti_menu button {
     display: flex;
     justify-content: flex-start;
     gap: 8px;
@@ -666,10 +670,10 @@ tr.__klt_cursor > td:first-child {
     font: 600 13px/1.4 var(--font-core);
     color: var(--text-body);
 }
-#__klt_share button:hover { background: var(--surface-tint); }
-#__klt_share button:disabled { opacity: .5; cursor: default; background: transparent; }
-#__klt_share button .klt-ico { color: var(--text-link); }
-#__klt_share .klt-foot { padding: 4px 10px 6px; color: var(--text-muted); font-size: 12px; max-width: 240px; }
+#__klt_share button:hover, #__klt_ti_menu button:hover { background: var(--surface-tint); }
+#__klt_share button:disabled, #__klt_ti_menu button:disabled { opacity: .5; cursor: default; background: transparent; }
+#__klt_share button .klt-ico, #__klt_ti_menu button .klt-ico { color: var(--text-link); }
+#__klt_share .klt-foot, #__klt_ti_menu .klt-foot { padding: 4px 10px 6px; color: var(--text-muted); font-size: 12px; max-width: 240px; }
 
 /* Kuerzel-Uebersicht */
 #__klt_keys {
