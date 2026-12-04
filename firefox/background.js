@@ -1,5 +1,5 @@
 // Version
-// version = "1.18.0"
+// version = "1.19.0"
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -1837,7 +1837,13 @@ async function tiHolen(ref, contact) {
             throw new Error("Monitoring-API: HTTP " + res.status);
         }
         const data = await res.json();
-        tiCache.set(ck, { at: Date.now(), data: data });
+        // unfertige Antwort (Benutzerliste wird in der API noch geladen)
+        // nicht merken - die Seite fragt gleich noch einmal
+        if (data && data.cipp && data.cipp.pending === true) {
+            tiCache.delete(ck);
+        } else {
+            tiCache.set(ck, { at: Date.now(), data: data });
+        }
         return { data: data };
     } catch (err) {
         // Fehler kurz merken: kein Wiederholen im Sekundentakt

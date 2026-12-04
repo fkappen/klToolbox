@@ -1,5 +1,5 @@
 // Version
-// version = "1.10.0"  (Modul Ticket-Extras, klToolbox)
+// version = "1.12.0"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-04"
 // autor   = "FK"
 //
@@ -488,64 +488,106 @@
     function schliesseTiMenu() {
         const p = document.getElementById("__klt_ti_menu");
         if (p) {
+            const anker = p.__kltAnker || true;
             p.remove();
-            return true;
+            return anker;
         }
-        return false;
+        return null;
     }
 
-    // Liste aller Geraete des Ansprechpartners (ab zwei Geraeten)
-    function zeigeTiMenu(anchor, geraete, orgUrl, unsicher) {
-        if (schliesseTiMenu()) {
+    const TI_ZUSTAND = { down: "Fehler", ack: "Fehler bestätigt", warn: "Warnung", ok: "ok", paused: "pausiert" };
+
+    // Eine Zeile der Liste. e = { kopf } (Zwischenueberschrift) oder
+    // { mehr: [...], text } (klappt weitere Zeilen auf) oder ein Ziel:
+    // { punkt (true/false) | zustand (down/ack/warn/ok/paused) | icon,
+    //   text, leise, titel, url, fern (Fernwartungs-Link) }.
+    function tiZeile(e) {
+        if (e.kopf) {
+            const k = document.createElement("div");
+            k.className = "__klt_ti_kopf";
+            k.textContent = String(e.kopf);
+            return k;
+        }
+        const b = document.createElement("button");
+        b.type = "button";
+        if (Array.isArray(e.mehr)) {
+            klIconText(b, "chevron-down", String(e.text), 15);
+            b.addEventListener("click", () => {
+                for (const m of e.mehr) {
+                    b.parentNode.insertBefore(tiZeile(m), b);
+                }
+                b.remove();
+            });
+            return b;
+        }
+        if (typeof e.zustand === "string" && TI_ZUSTAND[e.zustand]) {
+            const p = tiPunkt(false);
+            p.classList.add("z-" + e.zustand);
+            b.appendChild(p);
+        } else if (typeof e.punkt === "boolean") {
+            b.appendChild(tiPunkt(e.punkt));
+        } else if (e.icon) {
+            const svg = klIcon(e.icon, 15);
+            if (svg) {
+                svg.setAttribute("class", "klt-ico");
+                b.appendChild(svg);
+            }
+        }
+        const name = document.createElement("span");
+        name.textContent = String(e.text);
+        b.appendChild(name);
+        if (e.leise) {
+            b.appendChild(tiLeise(e.leise));
+        }
+        if (e.titel) {
+            b.title = String(e.titel);
+        }
+        if (tiHttps(e.url)) {
+            b.addEventListener("click", () => {
+                schliesseTiMenu();
+                tiOeffnen(e.url);
+            });
+        } else {
+            b.disabled = true;
+        }
+        if (!tiHttps(e.fern)) {
+            return b;
+        }
+        // Ziel + eigener Knopf fuer die Fernwartung
+        const reihe = document.createElement("div");
+        reihe.className = "__klt_ti_reihe";
+        reihe.appendChild(b);
+        const f = document.createElement("button");
+        f.type = "button";
+        f.className = "__klt_ti_fern";
+        klIconText(f, "headset", "", 15);
+        f.title = "Fernwartung starten: " + String(e.text);
+        f.setAttribute("aria-label", f.title);
+        f.addEventListener("click", () => {
+            schliesseTiMenu();
+            tiOeffnen(e.fern);
+        });
+        reihe.appendChild(f);
+        return reihe;
+    }
+
+    // Liste an einem Leisten-Knopf
+    function zeigeTiMenu(anchor, eintraege, fuss) {
+        // zweiter Klick auf denselben Knopf schliesst nur
+        if (schliesseTiMenu() === anchor) {
             return;
         }
         const panel = document.createElement("div");
         panel.id = "__klt_ti_menu";
         panel.className = "klt-panel klt-scope";
-        for (const g of geraete) {
-            const b = document.createElement("button");
-            b.type = "button";
-            if (typeof g.online === "boolean") {
-                b.appendChild(tiPunkt(g.online));
-            }
-            const name = document.createElement("span");
-            name.textContent = g.name;
-            b.appendChild(name);
-            const kurz = [];
-            if (typeof g.online === "boolean") {
-                kurz.push(g.online ? "online" : "offline");
-            }
-            if (TI_ZUORDNUNG[g.matchedBy]) {
-                kurz.push(TI_ZUORDNUNG[g.matchedBy]);
-            }
-            if (kurz.length > 0) {
-                b.appendChild(tiLeise(kurz.join(" · ")));
-            }
-            b.title = tiGeraetInfo(g).join("\n");
-            if (tiHttps(g.url)) {
-                b.addEventListener("click", () => {
-                    schliesseTiMenu();
-                    tiOeffnen(g.url);
-                });
-            } else {
-                b.disabled = true;
-            }
-            panel.appendChild(b);
+        panel.__kltAnker = anchor;
+        for (const e of eintraege) {
+            panel.appendChild(tiZeile(e));
         }
-        if (tiHttps(orgUrl)) {
-            const k = document.createElement("button");
-            k.type = "button";
-            klIconText(k, "building-2", "Kunde in NinjaOne", 15);
-            k.addEventListener("click", () => {
-                schliesseTiMenu();
-                tiOeffnen(orgUrl);
-            });
-            panel.appendChild(k);
-        }
-        if (unsicher) {
+        if (fuss) {
             const hint = document.createElement("div");
             hint.className = "klt-foot";
-            hint.textContent = unsicher;
+            hint.textContent = fuss;
             panel.appendChild(hint);
         }
         document.documentElement.appendChild(panel);
@@ -554,8 +596,10 @@
         panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
         if (r.top < window.innerHeight / 2) {
             panel.style.top = (r.bottom + 6) + "px";
+            panel.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 20) + "px";
         } else {
             panel.style.bottom = (window.innerHeight - r.top + 6) + "px";
+            panel.style.maxHeight = Math.max(160, r.top - 20) + "px";
         }
     }
 
@@ -566,16 +610,70 @@
         }
     }, true);
 
+    // Leisten-Knopf, der eine Liste oeffnet (kleiner Pfeil am Ende)
+    function tiMenuKnopf(icon, text, titel, klasse, eintraege, fuss, zusatz) {
+        const b = tiKnopf(icon, text, titel, "", "__klt_ti_mehr" + (klasse ? " " + klasse : ""));
+        b.classList.remove("__klt_ti_ohne");
+        b.setAttribute("aria-haspopup", "true");
+        for (const z of (zusatz || [])) {
+            b.appendChild(z);
+        }
+        const pfeil = klIcon("chevron-down", 12);
+        if (pfeil) {
+            pfeil.setAttribute("class", "klt-ico __klt_ti_pfeil");
+            b.appendChild(pfeil);
+        }
+        b.addEventListener("click", () => zeigeTiMenu(b, eintraege, fuss));
+        return b;
+    }
+
+    function tiText(wert) {
+        return typeof wert === "string" ? wert : "";
+    }
+
+    // Uhrzeit, an anderen Tagen mit Datum; "" wenn nicht lesbar. Die API
+    // liefert Ortszeit ohne Zeitzone.
+    function tiZeit(wert) {
+        const d = new Date(tiText(wert));
+        if (!tiText(wert) || isNaN(d.getTime())) {
+            return "";
+        }
+        const zeit = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+        return d.toDateString() === new Date().toDateString()
+            ? zeit : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + zeit;
+    }
+
+    function tiZiele(liste) {
+        let n = 0;
+        for (const e of liste) {
+            if (Array.isArray(e.mehr)) {
+                n += tiZiele(e.mehr);
+            } else if (tiHttps(e.url)) {
+                n += tiHttps(e.fern) ? 2 : 1;
+            }
+        }
+        return n;
+    }
+
     // Anzeige als Knoepfe im Stil der Ticket-Leiste (Wunsch 2026-12-04):
-    // ein Geraet = ein Knopf, mehrere = ein Knopf mit Liste, kein Geraet =
-    // Knopf auf den Kunden; dahinter der Monitoring-Status.
+    // Geraete/Server/RDS-Sitzung, Benutzerverwaltung (CIPP) und Monitoring.
+    // Regel: gibt es mehr als ein Ziel, oeffnet der Knopf eine Liste; bei
+    // genau einem Ziel fuehrt er direkt dorthin.
     function zeigeTicketInfo(zeile, data) {
         zeile.textContent = "";
         schliesseTiMenu();
         const ninja = (data && typeof data.ninja === "object" && data.ninja) || {};
         const prtg = (data && typeof data.prtg === "object" && data.prtg) || {};
+        const cipp = (data && typeof data.cipp === "object" && data.cipp) || {};
+        const rds = (data && typeof data.rds === "object" && data.rds) || {};
+
+        // --- Geraete des Ansprechpartners, RDS-Sitzung, Server des Kunden ---
         const geraete = (ninja.status === "ok" && Array.isArray(ninja.devices))
             ? ninja.devices.filter((g) => g && typeof g.name === "string" && g.name).slice(0, 10) : [];
+        const server = (ninja.status === "ok" && Array.isArray(ninja.servers))
+            ? ninja.servers.filter((g) => g && typeof g.name === "string" && g.name).slice(0, 60) : [];
+        const sitzung = (rds.status === "ok" && rds.session && typeof rds.session === "object" && tiText(rds.session.host))
+            ? rds.session : null;
         const orgUrl = (ninja.status === "ok" && ninja.org && tiHttps(ninja.org.url)) ? ninja.org.url : "";
         let unsicher = "";
         if (typeof ninja.initials === "string" && ninja.initials) {
@@ -583,50 +681,236 @@
         } else if (ninja.ambiguous === true) {
             unsicher = "Mehrere Geräte passen zum Ansprechpartner – nicht eindeutig";
         }
+        const abschnitte = (sitzung ? 1 : 0) + (geraete.length > 0 ? 1 : 0) + (server.length > 0 ? 1 : 0) > 1;
+        const nListe = [];
+        let sitzungKurz = "";
+        if (sitzung) {
+            const aktiv = /aktiv|active/i.test(tiText(sitzung.state));
+            const seit = tiZeit(sitzung.since);
+            const stand = tiZeit(rds.stand);
+            const client = tiText(sitzung.clientName);
+            sitzungKurz = "→ " + sitzung.host;
+            nListe.push({ kopf: "Arbeitet an" });
+            if (client && !geraete.some((g) => g.name.toLowerCase() === client.toLowerCase())) {
+                nListe.push({ icon: "monitor", text: client, leise: tiText(sitzung.clientIp), titel: "Client-PC der RDS-Sitzung", url: "" });
+            }
+            nListe.push({
+                punkt: aktiv,
+                text: sitzung.host,
+                leise: [tiText(sitzung.state), seit ? "seit " + seit : ""].filter((x) => x).join(" "),
+                titel: ["RDS-Sitzung des Ansprechpartners", client ? "Client: " + client : "", tiText(sitzung.clientIp),
+                    stand ? "Stand " + stand + (rds.alt === true ? " (veraltet)" : "") : ""].filter((x) => x).join("\n"),
+                url: sitzung.url,
+                fern: sitzung.remoteUrl
+            });
+            if (stand) {
+                unsicher = [unsicher, "RDS-Sitzung: Stand " + stand + (rds.alt === true ? " – veraltet" : "")].filter((x) => x).join(" · ");
+            }
+        }
+        if (geraete.length > 0 && abschnitte) {
+            nListe.push({ kopf: "Geräte des Ansprechpartners" });
+        }
+        for (const g of geraete) {
+            const kurz = [];
+            if (typeof g.online === "boolean") {
+                kurz.push(g.online ? "online" : "offline");
+            }
+            if (TI_ZUORDNUNG[g.matchedBy]) {
+                kurz.push(TI_ZUORDNUNG[g.matchedBy]);
+            }
+            nListe.push({
+                punkt: typeof g.online === "boolean" ? g.online : undefined,
+                icon: "monitor",
+                text: g.name,
+                leise: kurz.join(" · "),
+                titel: tiGeraetInfo(g).join("\n"),
+                url: g.url,
+                fern: g.remoteUrl
+            });
+        }
+        if (server.length > 0) {
+            nListe.push({ kopf: "Server" });
+            for (const s of server) {
+                nListe.push({
+                    punkt: typeof s.online === "boolean" ? s.online : undefined,
+                    icon: "server",
+                    text: s.name,
+                    leise: typeof s.online === "boolean" ? (s.online ? "online" : "offline") : "",
+                    titel: tiGeraetInfo(s).join("\n"),
+                    url: s.url,
+                    fern: s.remoteUrl
+                });
+            }
+        }
+        if (orgUrl) {
+            nListe.push({ icon: "building-2", text: "Kunde in NinjaOne", titel: "Geräteübersicht des Kunden", url: orgUrl });
+        }
+        const nZiele = tiZiele(nListe);
         if (geraete.length === 1) {
             const g = geraete[0];
             const info = tiGeraetInfo(g);
-            if (unsicher) {
-                info.push(unsicher);
+            if (sitzungKurz) {
+                info.push("RDS-Sitzung auf " + sitzung.host);
             }
-            const b = tiKnopf("monitor", g.name, info.join("\n"), g.url);
+            const zusatz = [];
             if (typeof g.online === "boolean") {
-                b.appendChild(tiPunkt(g.online));
+                zusatz.push(tiPunkt(g.online));
             }
             const art = TI_ZUORDNUNG[g.matchedBy] || "";
-            if (art || unsicher) {
-                b.appendChild(tiLeise(art + (unsicher ? (art ? " " : "") + "?" : "")));
+            const zweifel = (typeof ninja.initials === "string" && ninja.initials) || ninja.ambiguous === true;
+            if (sitzungKurz) {
+                zusatz.push(tiLeise(sitzungKurz));
+            } else if (art || zweifel) {
+                zusatz.push(tiLeise(art + (zweifel ? (art ? " " : "") + "?" : "")));
             }
-            zeile.appendChild(b);
+            if (nZiele > 1) {
+                zeile.appendChild(tiMenuKnopf("monitor", g.name, info.join("\n"), "", nListe, unsicher, zusatz));
+            } else {
+                const b = tiKnopf("monitor", g.name, info.join("\n"), g.url);
+                for (const z of zusatz) {
+                    b.appendChild(z);
+                }
+                zeile.appendChild(b);
+            }
         } else if (geraete.length > 1) {
-            const b = tiKnopf("monitor", geraete.length + " Geräte",
-                "Geräte des Ansprechpartners anzeigen" + (unsicher ? "\n" + unsicher : ""), "", "__klt_ti_mehr");
-            b.classList.remove("__klt_ti_ohne");
-            b.appendChild(tiPunkt(geraete.some((g) => g.online === true)));
-            if (unsicher) {
-                b.appendChild(tiLeise("?"));
+            const zusatz = [tiPunkt(geraete.some((g) => g.online === true))];
+            if (sitzungKurz) {
+                zusatz.push(tiLeise(sitzungKurz));
+            } else if (ninja.ambiguous === true || (typeof ninja.initials === "string" && ninja.initials)) {
+                zusatz.push(tiLeise("?"));
             }
-            b.addEventListener("click", () => zeigeTiMenu(b, geraete, orgUrl, unsicher));
-            zeile.appendChild(b);
+            zeile.appendChild(tiMenuKnopf("monitor", geraete.length + " Geräte",
+                "Geräte des Ansprechpartners anzeigen" + (unsicher ? "\n" + unsicher : ""), "", nListe, unsicher, zusatz));
+        } else if (sitzung) {
+            const client = tiText(sitzung.clientName);
+            zeile.appendChild(tiMenuKnopf("monitor", client || sitzung.host,
+                "RDS-Sitzung des Ansprechpartners auf " + sitzung.host, "", nListe, unsicher, client ? [tiLeise(sitzungKurz)] : []));
+        } else if (nZiele > 1) {
+            zeile.appendChild(tiMenuKnopf("building-2", "NinjaOne Kunde",
+                "Kein Gerät zum Ansprechpartner gefunden – Server und Kunde in NinjaOne", "", nListe,
+                "Kein Gerät zum Ansprechpartner gefunden."));
         } else if (orgUrl) {
             zeile.appendChild(tiKnopf("building-2", "NinjaOne Kunde",
                 "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", orgUrl));
         }
+
+        // --- Benutzerverwaltung (CIPP): Benutzer des Ansprechpartners, Kunde ---
+        const tenant = (cipp.status === "ok" && cipp.tenant && tiHttps(cipp.tenant.url)) ? cipp.tenant : null;
+        if (tenant) {
+            const u = (cipp.user && tiHttps(cipp.user.url)) ? cipp.user : null;
+            if (u) {
+                const uName = tiText(u.name) || "Benutzer";
+                const cListe = [
+                    { icon: "user", text: uName, leise: u.enabled === false ? "deaktiviert" : "", titel: tiText(u.upn), url: u.url },
+                    { icon: "building-2", text: "Kunde in CIPP", titel: tiText(tenant.name), url: tenant.url }
+                ];
+                zeile.appendChild(tiMenuKnopf("user", "CIPP",
+                    [uName, tiText(u.upn), u.enabled === false ? "Konto deaktiviert" : ""].filter((x) => x).join("\n"),
+                    "", cListe, "", [tiLeise("Benutzer")]));
+            } else {
+                zeile.appendChild(tiKnopf("cloud", "CIPP Kunde",
+                    ["Kunde in CIPP öffnen", tiText(tenant.name), tiText(cipp.note)].filter((x) => x).join("\n"), tenant.url));
+            }
+        }
+
+        // --- Monitoring (PRTG): Fehler-Sensoren, Geraete mit Zustand, Kunde je System ---
         const fehler = Number(prtg.fehler);
+        const items = Array.isArray(prtg.items) ? prtg.items.filter((i) => i && typeof i === "object") : [];
+        const links = Array.isArray(prtg.links) ? prtg.links.filter((l) => l && tiHttps(l.url)) : [];
+        const pGeraete = Array.isArray(prtg.devices)
+            ? prtg.devices.filter((g) => g && typeof g.name === "string" && g.name).slice(0, 150) : [];
         // prtg.url = Link auf den Kunden im Monitoring; ohne ihn fuehrt der
         // Fehler-Knopf auf den ersten Sensor.
         const prtgKunde = tiHttps(prtg.url) ? prtg.url : "";
+        const pZeile = (g) => {
+            const zahl = [];
+            const nDown = Number(g.down) + Number(g.ack);
+            if (nDown > 0) {
+                zahl.push(nDown + " Fehler");
+            }
+            if (Number(g.warn) > 0) {
+                zahl.push(g.warn + (Number(g.warn) === 1 ? " Warnung" : " Warnungen"));
+            }
+            return {
+                zustand: TI_ZUSTAND[g.state] ? g.state : undefined,
+                icon: "server",
+                text: g.name,
+                leise: zahl.join(" · ") || (g.state === "paused" ? "pausiert" : ""),
+                titel: [TI_ZUSTAND[g.state] ? "Zustand: " + TI_ZUSTAND[g.state] : "", tiText(g.host),
+                    isFinite(Number(g.total)) ? g.total + " Sensoren" : "",
+                    tiText(g.system) ? "System: " + g.system.toUpperCase() : ""].filter((x) => x).join("\n"),
+                url: g.url
+            };
+        };
+        const auffaellig = pGeraete.filter((g) => g.state === "down" || g.state === "ack" || g.state === "warn");
+        const ruhig = pGeraete.filter((g) => auffaellig.indexOf(g) < 0);
+        const nWarn = pGeraete.filter((g) => g.state === "warn").length;
+        const pListe = [];
+        if (items.length > 0) {
+            if (pGeraete.length > 0) {
+                pListe.push({ kopf: "Sensoren im Fehler" });
+            }
+            for (const i of items) {
+                pListe.push({
+                    icon: "triangle-alert",
+                    text: [i.geraet, i.sensor].filter((x) => typeof x === "string" && x).join(" · ") || "Sensor",
+                    leise: tiText(i.seit) ? "seit " + i.seit : "",
+                    titel: tiText(i.text),
+                    url: i.url
+                });
+            }
+        }
+        if (pGeraete.length > 0) {
+            pListe.push({ kopf: "Geräte (" + pGeraete.length + ")" });
+            for (const g of auffaellig) {
+                pListe.push(pZeile(g));
+            }
+            if (ruhig.length > 0 && (auffaellig.length > 0 || ruhig.length > 8)) {
+                pListe.push({ mehr: ruhig.map(pZeile), text: ruhig.length + (auffaellig.length > 0 ? " weitere ohne Befund" : " Geräte ohne Befund") });
+            } else {
+                for (const g of ruhig) {
+                    pListe.push(pZeile(g));
+                }
+            }
+        }
+        if (links.length > 0) {
+            for (const l of links) {
+                pListe.push({
+                    icon: "building-2",
+                    text: "Kunde in PRTG" + (links.length > 1 && tiText(l.system) ? " (" + l.system.toUpperCase() + ")" : ""),
+                    titel: tiText(l.name) || "Geräteübersicht des Kunden",
+                    url: l.url
+                });
+            }
+        } else if (prtgKunde) {
+            pListe.push({ icon: "building-2", text: "Kunde in PRTG", titel: "Geräteübersicht des Kunden", url: prtgKunde });
+        }
+        const pZiele = tiZiele(pListe);
+        const pStand = tiZeit(prtg.devicesStand);
+        const pFuss = [tiText(prtg.devicesNote), pGeraete.length > 0 && pStand ? "Gerätestand " + pStand : ""].filter((x) => x).join(" · ");
         if (prtg.status === "ok" && isFinite(fehler) && fehler > 0) {
-            const items = Array.isArray(prtg.items) ? prtg.items : [];
             const liste = items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
                 .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x);
-            const ziel = prtgKunde || (items.length > 0 && items[0] ? items[0].url : "");
-            zeile.appendChild(tiKnopf("triangle-alert", "PRTG: " + fehler + " Fehler",
-                liste.join("\n") + (fehler > liste.length ? "\n…" : ""), ziel, "__klt_ti_fehler"));
+            const titel = liste.join("\n") + (fehler > liste.length ? "\n…" : "");
+            if (pZiele > 1) {
+                zeile.appendChild(tiMenuKnopf("triangle-alert", "PRTG: " + fehler + " Fehler", titel, "__klt_ti_fehler", pListe,
+                    [fehler > items.length ? "Weitere " + (fehler - items.length) + " Fehler stehen im Monitoring." : "", pFuss].filter((x) => x).join(" ")));
+            } else {
+                const ziel = prtgKunde || (items.length > 0 ? items[0].url : "");
+                zeile.appendChild(tiKnopf("triangle-alert", "PRTG: " + fehler + " Fehler", titel, ziel, "__klt_ti_fehler"));
+            }
         } else if (prtg.status === "ok" && fehler === 0) {
-            zeile.appendChild(tiKnopf("shield-check", "PRTG ok",
-                "Kein Sensor dieses Kunden im Zustand Fehler. Warnungen und pausierte Sensoren sind nicht enthalten; " +
-                "Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.", prtgKunde, "__klt_ti_gut"));
+            const titel = "Kein Sensor dieses Kunden im Zustand Fehler" + (nWarn > 0 ? "; " + nWarn + " Gerät(e) mit Warnung." : ".") +
+                (pGeraete.length > 0 ? "" : " Warnungen und pausierte Sensoren sind nicht enthalten;") +
+                " Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.";
+            const text = nWarn > 0 ? "PRTG: " + nWarn + (nWarn === 1 ? " Warnung" : " Warnungen") : "PRTG ok";
+            const icon = nWarn > 0 ? "triangle-alert" : "shield-check";
+            const klasse = nWarn > 0 ? "__klt_ti_warn" : "__klt_ti_gut";
+            if (pZiele > 1) {
+                zeile.appendChild(tiMenuKnopf(icon, text, titel, klasse, pListe, pFuss || "Kein Sensor im Zustand Fehler."));
+            } else {
+                zeile.appendChild(tiKnopf(icon, text, titel, prtgKunde, klasse));
+            }
         }
         zeile.hidden = zeile.childNodes.length === 0;
     }
@@ -689,7 +973,9 @@
         zeile.dataset.stand = stand;
         zeile.textContent = "";
         zeile.hidden = true;
-        try {
+        // rest = weitere Versuche, solange die API "cipp.pending" meldet
+        // (Benutzerliste des Kunden wird dort gerade erst geladen)
+        const frage = (rest) => {
             chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh }, (res) => {
                 if (chrome.runtime.lastError || !zeile.isConnected || zeile.dataset.stand !== stand) {
                     return;
@@ -700,8 +986,21 @@
                     }
                     return;
                 }
-                zeigeTicketInfo(zeile, res.data);
+                // eine offene Liste nicht unter der Maus wegziehen
+                if (!document.getElementById("__klt_ti_menu") || zeile.childNodes.length === 0) {
+                    zeigeTicketInfo(zeile, res.data);
+                }
+                if (rest > 0 && res.data.cipp && res.data.cipp.pending === true) {
+                    setTimeout(() => {
+                        if (zeile.isConnected && zeile.dataset.stand === stand) {
+                            frage(rest - 1);
+                        }
+                    }, 4000);
+                }
             });
+        };
+        try {
+            frage(2);
         } catch (err) {
             console.warn("klToolbox: Monitoring-Daten nicht abrufbar:", err);
         }

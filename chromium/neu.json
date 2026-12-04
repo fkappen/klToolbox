@@ -2,6 +2,22 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.59.0",
+            "d": "04.12.2026",
+            "p": [
+                "Systeme des Kunden im Ticket: Die Liste am Geräte-Knopf zeigt jetzt auch die RDS-Sitzung des Ansprechpartners („Arbeitet an“) und alle Server des Kunden – mit Kopfhörer-Knopf für die Fernwartung, sobald sie hinterlegt ist.",
+                "PRTG: Die Liste zeigt alle Geräte des Kunden mit Farbpunkt (Fehler, Warnung, ok), das Auffällige zuerst. Der Knopf meldet jetzt auch Warnungen."
+            ]
+        },
+        {
+            "v": "3.58.0",
+            "d": "04.12.2026",
+            "p": [
+                "CIPP im Ticket: Neuer Knopf in der Ticket-Leiste öffnet den Kunden in CIPP – und, wenn der Ansprechpartner dort gefunden wird, direkt seinen Benutzer.",
+                "Die Knöpfe für Gerät und PRTG öffnen jetzt eine Liste: alle Geräte des Ansprechpartners, die Fehler-Sensoren und jeweils der Sprung in die Kundenübersicht."
+            ]
+        },
+        {
             "v": "3.57.0",
             "d": "04.12.2026",
             "p": [
