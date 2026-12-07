@@ -2,6 +2,21 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.64.0",
+            "d": "07.12.2026",
+            "p": [
+                "Bearbeiter zuweisen mit Auslastung (zum Testen, Optionen → Ticketsystem-Funktionen einzeln): Der neue Knopf „Zuweisen“ in der Ticket-Leiste öffnet ein Fenster mit allen Kollegen – wer gerade frei ist, wie der Tag belegt ist und wie viel Zeit noch frei ist. Anhaken und „Übernehmen“ setzt den Bearbeiter.",
+                "Neue Ticket-Leiste (zum Testen): Sie ist jetzt eine Zeile über die volle Breite – Ticketalter links, Systeme und Aktionen in der Mitte, Blättern rechts. Die Zeile darüber entfällt."
+            ]
+        },
+        {
+            "v": "3.63.0",
+            "d": "07.12.2026",
+            "p": [
+                "Auslastung in der Bearbeiter-Auswahl zum Testen (Optionen → Ticketsystem-Funktionen einzeln → „Auslastung der Kollegen“): Beim Zuweisen steht bei jedem Kollegen, ob er gerade frei oder im Termin ist, dazu ein kleiner Balken mit den Terminen des Tages. Die Daten kommen aus Microsoft 365 (nur Frei/Belegt von heute, ohne Betreff)."
+            ]
+        },
+        {
             "v": "3.62.0",
             "d": "04.12.2026",
             "p": [

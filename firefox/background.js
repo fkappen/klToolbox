@@ -1,6 +1,6 @@
 // Version
-// version = "1.20.1"
-// datum   = "2026-12-04"
+// version = "1.21.0"
+// datum   = "2026-12-07"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -396,7 +396,8 @@ async function clipPage(tab) {
 
 // ---------------------------------------------------------------- Ticket-Modul (dynamisch)
 //
-// (Module: icons.js, content-vorlagen.js, content-termin.js, content-extras.js)
+// (Module: icons.js, content-vorlagen.js, content-termin.js, content-extras.js,
+//  auslastung-modell.js, content-auslastung.js)
 // Das Ticketsystem steht NICHT im Manifest (neutrale Auslieferung, interne
 // Hostnamen bleiben unsichtbar). Stattdessen: Die Ticket-URL kommt per
 // Settings-Import (linkTemplate), die Optionsseite holt die optionale
@@ -441,7 +442,7 @@ async function syncTicketContentScripts() {
             id: TICKET_SCRIPT_ID,
             matches: [match],
             // icons.js zuerst: stellt klIcon/klIconText fuer die Module bereit
-            js: ["icons.js", "content-vorlagen.js", "content-termin.js", "content-extras.js"],
+            js: ["icons.js", "content-vorlagen.js", "content-termin.js", "content-extras.js", "auslastung-modell.js", "content-auslastung.js"],
             css: ["content.css"],
             allFrames: true,
             runAt: "document_idle",
@@ -2080,6 +2081,66 @@ async function m365GetSchedule(q) {
     };
 }
 
+// Auslastung heute fuer die Bearbeiter-Auswahl (content-auslastung.js):
+// Frei/Belegt mehrerer Kollegen fuer einen Tag. req = Ergebnis von
+// KltSchedule.buildRequest (auslastung-modell.js); hier wird es nur geprueft
+// und weitergereicht. Zurueck gehen ausschliesslich Zeiten und Status -
+// Betreff und Ort bleiben im Hintergrund (Datensparsamkeit). In Bloecken zu
+// 20 Adressen, damit eine lange Liste nicht an einer Obergrenze scheitert.
+const AUSLASTUNG_MAX = 100;
+const AUSLASTUNG_BLOCK = 20;
+async function m365Auslastung(q) {
+    const b = (q && q.body) || {};
+    const mails = (Array.isArray(b.schedules) ? b.schedules : [])
+        .map((m) => String(m || "").trim().toLowerCase())
+        .filter((m, i, a) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) && a.indexOf(m) === i)
+        .slice(0, AUSLASTUNG_MAX);
+    const start = String((b.startTime && b.startTime.dateTime) || "");
+    const end = String((b.endTime && b.endTime.dateTime) || "");
+    if (mails.length === 0) {
+        throw new Error("Keine E-Mail-Adressen in der Auswahl.");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}T00:00:00$/.test(start) || !/^\d{4}-\d{2}-\d{2}T00:00:00$/.test(end)) {
+        throw new Error("Zeitraum fehlt.");
+    }
+    const tz = String((b.startTime && b.startTime.timeZone) || "W. Europe Standard Time").replace(/["\\]/g, "");
+    const value = [];
+    for (let i = 0; i < mails.length; i += AUSLASTUNG_BLOCK) {
+        const body = {
+            schedules: mails.slice(i, i + AUSLASTUNG_BLOCK),
+            startTime: { dateTime: start, timeZone: tz },
+            endTime: { dateTime: end, timeZone: tz },
+            availabilityViewInterval: 15
+        };
+        const data = await m365Graph("/me/calendar/getSchedule", "POST", body, false, { "Prefer": 'outlook.timezone="' + tz + '"' });
+        (Array.isArray(data.value) ? data.value : []).forEach((v) => {
+            if (!v || !v.scheduleId) {
+                return;
+            }
+            const e = { scheduleId: String(v.scheduleId) };
+            if (v.error) {
+                e.error = { message: String(v.error.message || v.error.responseCode || "keine Kalenderdaten") };
+            } else {
+                e.scheduleItems = (Array.isArray(v.scheduleItems) ? v.scheduleItems : []).map((it) => ({
+                    status: String(it.status || "busy"),
+                    start: { dateTime: String((it.start && it.start.dateTime) || "") },
+                    end: { dateTime: String((it.end && it.end.dateTime) || "") }
+                }));
+                if (v.workingHours) {
+                    e.workingHours = {
+                        daysOfWeek: Array.isArray(v.workingHours.daysOfWeek) ? v.workingHours.daysOfWeek.map(String) : [],
+                        startTime: String(v.workingHours.startTime || ""),
+                        endTime: String(v.workingHours.endTime || ""),
+                        timeZone: { name: String((v.workingHours.timeZone && v.workingHours.timeZone.name) || "") }
+                    };
+                }
+            }
+            value.push(e);
+        });
+    }
+    return { value: value };
+}
+
 // Termin verschieben (nur Start/Ende) - PATCH auf das eigene Event
 async function m365UpdateEvent(q) {
     const id = String((q && q.id) || "");
@@ -2446,6 +2507,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 sendResponse(Object.assign({ ok: true }, await m365CalendarView(msg)));
             } else if (msg.type === "m365GetSchedule") {
                 sendResponse(Object.assign({ ok: true }, await m365GetSchedule(msg)));
+            } else if (msg.type === "m365Auslastung") {
+                sendResponse(Object.assign({ ok: true }, await m365Auslastung(msg.req)));
             } else if (msg.type === "m365Calendars") {
                 sendResponse(Object.assign({ ok: true }, await m365Calendars()));
             } else if (msg.type === "m365CalendarPermissions") {

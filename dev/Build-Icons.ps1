@@ -25,7 +25,8 @@ try {
         "zap", "clock", "hourglass", "chevron-left", "chevron-right", "chevron-down",
         "refresh-cw", "triangle-alert", "alarm-clock", "timer", "clipboard-list", "hand",
         "sparkles", "map-pin", "building-2", "check", "x", "phone", "filter", "keyboard", "star", "chevron-up", "share-2", "link", "copy", "dices",
-        "activity", "ellipsis", "external-link"
+        "activity", "ellipsis", "external-link",
+        "calendar-off", "circle-check", "plane"
     )
     # Auswahl fuer "Symbol" je Link (Optionen -> Popup-Bereiche): Name = Anzeigetext
     $auswahl = [ordered]@{
