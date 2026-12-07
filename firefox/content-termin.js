@@ -1,6 +1,6 @@
 // Version
-// version = "1.27.0"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-11-26"
+// version = "1.27.1"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-07"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -1017,17 +1017,36 @@
         let badge = wurzel.querySelector(".__tt_wait_badge");
         if (!badgeCreatedAt) {
             if (badge) {
-                badge.remove();
+                // In der neuen Ticket-Leiste den Platz halten (nur
+                // unsichtbar): beim Ticketwechsel sind die Eintraege kurz
+                // nicht da - mit dem Entfernen rutschte die ganze Leiste
+                // nach links und beim Wiederkommen zurueck.
+                if (badge.parentElement && badge.parentElement.classList.contains("__klt_tb")) {
+                    if (badge.style.visibility !== "hidden") {
+                        badge.style.visibility = "hidden";
+                    }
+                } else {
+                    badge.remove();
+                }
             }
             return;
         }
         if (!badge) {
             badge = document.createElement("span");
             badge.className = "__tt_wait_badge";
-            if (getComputedStyle(host).position === "static") {
-                host.style.position = "relative";
+            // Neue Ticket-Leiste (content-extras.js, ftTicketLeisteV2): das
+            // Alter gehoert dort an den Anfang der Leiste. Gleich dort
+            // anlegen - sonst steht es nach jedem Ticketwechsel erst kurz
+            // links oben im Band und springt dann in die Leiste.
+            const leisteV2 = tb.querySelector(".__klt_tb");
+            if (leisteV2) {
+                leisteV2.insertBefore(badge, leisteV2.firstChild);
+            } else {
+                if (getComputedStyle(host).position === "static") {
+                    host.style.position = "relative";
+                }
+                host.insertBefore(badge, host.firstChild);
             }
-            host.insertBefore(badge, host.firstChild);
         }
         const prio = getPrioText();
         // Erledigte Tickets zaehlen nicht weiter - gemessen wird bis zum
@@ -1059,6 +1078,9 @@
         if (badge.dataset.c !== color) {
             badge.dataset.c = color;
             badge.style.cssText = BADGE_STYLE_BASE + "background:" + color + ";";
+        }
+        if (badge.style.visibility === "hidden") {
+            badge.style.visibility = "";
         }
         if (badge.dataset.i !== title) {
             badge.dataset.i = title;

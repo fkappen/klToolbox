@@ -1,5 +1,5 @@
 // Version
-// version = "1.0.0"  (Modul Auslastung, klToolbox)
+// version = "1.1.0"  (Modul Auslastung, klToolbox)
 // datum   = "2026-12-07"
 // autor   = "FK"
 //
@@ -7,8 +7,9 @@
 // Ticketsystems (Design-Handoff C.14, Variante 3a - Ergaenzung der
 // bestehenden Auswahl "Verfuegbar / Ausgewaehlt"). Je Eintrag: Status jetzt
 // ("frei bis 14:00", "belegt bis 11:30", "abwesend") und ein Mini-Balken des
-// Tages. Schalter ftAuslastung (Optionen -> Ticketsystem-Funktionen einzeln),
-// Standard aus.
+// Tages. Dazu das eigene Fenster "Bearbeiter zuweisen" (Variante 3b, Knopf
+// "Zuweisen" in der Ticket-Leiste; siehe Abschnitt Panel). Schalter
+// ftAuslastung (Optionen -> Ticketsystem-Funktionen einzeln), Standard aus.
 //
 // Daten: Frei/Belegt aus Microsoft 365 (getSchedule), Abruf im Hintergrund
 // ueber die vorhandene Anmeldung (Nachricht m365Auslastung). Abgefragt werden
@@ -42,6 +43,8 @@
         label: ".ap-label",
         liste: ".ap-floating-choice-list",
         eintrag: ".items > .item",
+        verfuegbar: ".available-choices",
+        gewaehlt: ".selected-choices",
         mail: "span.weak"
     };
     const FELD_RX = /^Bearbeiter\b/i;
@@ -55,6 +58,7 @@
     let cache = {};                     // Schluessel Datum|Adressen -> { at, models }
     let aktiv = null;                   // { root, res, fehler, laedt, gefragt, timer, beob }
     let gewarnt = false;
+    let still = false;                  // eigene Klicks am Feld (Panel) - keine Anzeige in der Auswahl
 
     function an() {
         return settings.modTicket !== false && settings.ftAuslastung === true;
@@ -151,13 +155,13 @@
         });
     }
 
-    function lade(mails) {
+    function lade(mails, neu) {
         const now = new Date();
         const datum = heuteISO(now);
         const liste = mails.slice().sort();
         const key = datum + "|" + liste.join(",");
         const hit = cache[key];
-        if (hit && (now - hit.at) < CACHE_MS) {
+        if (!neu && hit && (now - hit.at) < CACHE_MS) {
             return Promise.resolve(hit);
         }
         return sende(S.buildRequest(liste, datum)).then((json) => {
@@ -389,6 +393,517 @@
         hole();
     }
 
+    // ------------------------------------------------------ Panel (3b)
+    // Eigenes Fenster "Bearbeiter zuweisen" (Knopf "Zuweisen" in der
+    // Ticket-Leiste, legt content-extras.js an): alle Kollegen der Auswahl
+    // mit Status, Tagesbalken und freier Zeit; sortieren, filtern, suchen.
+    // Die Liste kommt aus der Bearbeiter-Auswahl des Ticketsystems, die dafuer
+    // kurz unsichtbar geoeffnet wird. "Uebernehmen" setzt das Feld auf
+    // demselben Weg (Klicks auf die Eintraege der Auswahl) - gespeichert wird
+    // erst mit "Speichern" im Ticket.
+    // Verifiziert am 2026-12-07: Klick auf das Feld oeffnet die Auswahl, Klick
+    // auf einen Eintrag unter "Verfuegbar" waehlt ihn aus, Klick auf einen
+    // Eintrag unter "Ausgewaehlt" nimmt ihn heraus, mousedown ausserhalb
+    // schliesst sie - jeweils auch mit Ereignissen aus dem Script.
+
+    const FREI_VIEL = 4, FREI_WENIG = 1.5;   // Schwellen fuer die Farbe der freien Stunden
+    const TON_ICON = { free: "circle-check", busy: "clock", oof: "plane", off: "clock", unknown: "calendar-off", loading: "refresh-cw" };
+    const ART = { busy: "", tentative: "vorläufig", oof: "abwesend", workingElsewhere: "woanders tätig" };
+    let panel = null;                   // { wrap, p, taste }
+
+    function warte(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function el(tag, attrs, kids) {
+        const n = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach((k) => {
+                const v = attrs[k];
+                if (v === null || v === undefined || v === false) {
+                    return;
+                }
+                if (k === "class") {
+                    n.className = v;
+                } else if (k === "text") {
+                    n.textContent = v;
+                } else if (k === "style") {
+                    n.setAttribute("style", v);
+                } else if (k.slice(0, 2) === "on" && typeof v === "function") {
+                    n.addEventListener(k.slice(2), v);
+                } else {
+                    n.setAttribute(k, v === true ? "" : String(v));
+                }
+            });
+        }
+        (kids || []).forEach((c) => {
+            if (c !== null && c !== undefined && c !== false) {
+                n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+            }
+        });
+        return n;
+    }
+
+    function ico(name) {
+        const s = (typeof klIcon === "function") ? klIcon(name, 14) : null;
+        if (!s) {
+            return document.createTextNode("");
+        }
+        s.setAttribute("class", "klt-al-ic");
+        return s;
+    }
+
+    function initialen(name) {
+        return String(name || "?").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+    }
+
+    function meldung(text) {
+        const alt = document.getElementById("__klt_al_meldung");
+        if (alt) {
+            alt.remove();
+        }
+        const m = el("div", { id: "__klt_al_meldung", class: "klt-scope klt-al-meldung", role: "status", text: text });
+        document.body.appendChild(m);
+        setTimeout(() => m.remove(), 6000);
+    }
+
+    // Feld "Bearbeiter" des aktiven Ticketfensters (Eintragsformular)
+    function bearbeiterFeld() {
+        const wurzel = (typeof klTicketRoot === "function") ? klTicketRoot() : document;
+        for (const l of wurzel.querySelectorAll(SEL.label)) {
+            if (!FELD_RX.test(String(l.textContent || "").replace(/[*:]/g, "").trim()) || l.getClientRects().length === 0) {
+                continue;
+            }
+            let e = l.parentElement;
+            for (let i = 0; e && i < 2; i++, e = e.parentElement) {
+                const f = e.querySelector(SEL.feld);
+                if (f) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    // Auswahl des Ticketsystems unsichtbar oeffnen (CSS-Klasse am <html>)
+    async function oeffneStill(feld) {
+        still = true;
+        document.documentElement.classList.add("klt-al-still");
+        if (!offeneListe()) {
+            feld.click();
+        }
+        let root = null;
+        let zuletzt = -1;
+        for (let i = 0; i < 40; i++) {
+            await warte(100);
+            root = offeneListe();
+            const n = root ? eintraege(root).length : 0;
+            if (n > 0 && n === zuletzt) {
+                return root;
+            }
+            zuletzt = n;
+        }
+        throw new Error("Die Bearbeiter-Auswahl des Ticketsystems hat sich nicht geöffnet.");
+    }
+
+    async function schliesseStill() {
+        try {
+            if (offeneListe()) {
+                document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+                await warte(150);
+                if (offeneListe()) {
+                    console.warn("klToolbox Auslastung: Bearbeiter-Auswahl liess sich nicht schliessen.");
+                }
+            }
+        } finally {
+            document.documentElement.classList.remove("klt-al-still");
+            still = false;
+        }
+    }
+
+    function eintragName(it) {
+        const z = it.el.querySelector(".one-liner") || it.el;
+        for (const n of z.childNodes) {
+            if (n.nodeType === 3 && String(n.textContent || "").trim()) {
+                return String(n.textContent).trim();
+            }
+        }
+        return it.mail;
+    }
+
+    function liesAuswahl(root) {
+        const techs = [];
+        const gewaehlt = [];
+        const merk = {};
+        const nimm = (it) => {
+            if (!merk[it.mail]) {
+                merk[it.mail] = true;
+                techs.push({ name: eintragName(it), mail: it.mail });
+            }
+        };
+        const sp = root.querySelector(SEL.gewaehlt);
+        eintraege(sp || document.createElement("div")).forEach((it) => {
+            nimm(it);
+            if (gewaehlt.indexOf(it.mail) === -1) {
+                gewaehlt.push(it.mail);
+            }
+        });
+        const vf = root.querySelector(SEL.verfuegbar);
+        eintraege(vf || document.createElement("div")).forEach(nimm);
+        return { techs: techs, gewaehlt: gewaehlt };
+    }
+
+    // Feld auf genau die gewuenschten Adressen setzen (nur das Formularfeld)
+    async function setzeBearbeiter(feld, mails) {
+        const soll = {};
+        mails.forEach((m) => {
+            soll[m] = true;
+        });
+        try {
+            const root = await oeffneStill(feld);
+            const spalte = (sel) => eintraege(root.querySelector(sel) || document.createElement("div"));
+            for (let i = 0; i < 60; i++) {
+                const weg = spalte(SEL.gewaehlt).filter((it) => !soll[it.mail])[0];
+                if (!weg) {
+                    break;
+                }
+                weg.el.click();
+                await warte(150);
+            }
+            for (let i = 0; i < 60; i++) {
+                const ist = {};
+                spalte(SEL.gewaehlt).forEach((it) => {
+                    ist[it.mail] = true;
+                });
+                const neu = spalte(SEL.verfuegbar).filter((it) => soll[it.mail] && !ist[it.mail])[0];
+                if (!neu) {
+                    break;
+                }
+                neu.el.click();
+                await warte(150);
+            }
+            const ist = spalte(SEL.gewaehlt).map((it) => it.mail).filter((m, i, a) => a.indexOf(m) === i);
+            const passt = ist.length === mails.length && ist.every((m) => soll[m]);
+            if (!passt) {
+                throw new Error("Das Feld „Bearbeiter“ ließ sich nicht vollständig setzen – bitte im Ticket prüfen.");
+            }
+        } finally {
+            await schliesseStill();
+        }
+    }
+
+    function balken(m, now, alsKnopf, klick, titel) {
+        const t = el(alsKnopf ? "button" : "span", {
+            class: "klt-al-track", type: alsKnopf ? "button" : null, "aria-label": titel || null, title: titel || null,
+            onclick: alsKnopf ? klick : null
+        });
+        if (m && !m.error) {
+            t.appendChild(el("span", { class: "klt-al-work", style: "left:" + links(m.work[0]) + ";width:" + breite(m.work[0], m.work[1]) }));
+            m.items.slice().sort((a, b) => (a.status === "workingElsewhere" ? 0 : 1) - (b.status === "workingElsewhere" ? 0 : 1))
+                .forEach((i) => {
+                    if (i.end <= T0 || i.start >= T1) {
+                        return;
+                    }
+                    t.appendChild(el("span", { class: "klt-al-seg-b", "data-s": i.status, style: "left:" + links(i.start) + ";width:" + breite(i.start, i.end) }));
+                });
+            if (now >= T0 && now <= T1) {
+                t.appendChild(el("span", { class: "klt-al-nowline", style: "left:" + links(now) }));
+            }
+        } else {
+            t.appendChild(el("span", { class: "klt-al-track-msg", text: m === null ? "lädt …" : "keine Kalenderdaten" }));
+        }
+        return t;
+    }
+
+    // o: { techs, selected, onApply(mails) -> Promise, onCancel() }
+    function mountPanel(container, o) {
+        const state = { sel: {}, exp: null, sort: "verf", nurFrei: false, q: "", res: null, loading: true, arbeitet: false };
+        (o.selected || []).forEach((m) => {
+            state.sel[String(m).toLowerCase()] = true;
+        });
+        const mails = o.techs.map((t) => t.mail);
+
+        const root = el("div", { class: "klt-al", role: "dialog", "aria-label": "Bearbeiter zuweisen" });
+        const d0 = new Date();
+        const head = el("div", { class: "klt-al-head" }, [
+            ico("users"), el("b", { text: "Bearbeiter zuweisen" }),
+            el("span", { text: "· Auslastung heute, " + d0.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) }),
+            el("button", { type: "button", class: "klt-al-close", "aria-label": "Schließen", onclick: abbrechen }, [ico("x")])
+        ]);
+        const search = el("input", { type: "text", placeholder: "Techniker suchen", "aria-label": "Techniker suchen", autocomplete: "off", spellcheck: "false" });
+        search.addEventListener("input", () => {
+            state.q = search.value.trim().toLowerCase();
+            renderList();
+        });
+        const sortBtns = [["verf", "Verfügbarkeit"], ["abc", "A–Z"]].map((x) => el("button", {
+            type: "button", "data-k": x[0], onclick: () => {
+                state.sort = x[0];
+                renderTools();
+                renderList();
+            }
+        }, [x[1]]));
+        const freiBtn = el("button", {
+            type: "button", class: "klt-al-chip", onclick: () => {
+                state.nurFrei = !state.nurFrei;
+                renderTools();
+                renderList();
+            }
+        }, [ico("circle-check"), "Jetzt frei"]);
+        const tools = el("div", { class: "klt-al-tools" }, [
+            el("label", { class: "klt-al-search" }, [ico("search"), search]),
+            el("div", { class: "klt-al-seg", role: "group", "aria-label": "Sortierung" }, sortBtns),
+            freiBtn
+        ]);
+        const scaleTime = el("div", { class: "klt-al-scale-time", "aria-hidden": "true" });
+        const scale = el("div", { class: "klt-al-grid klt-al-scale" }, [el("span"), el("span", { text: "Techniker" }), el("span", { text: "Jetzt" }), scaleTime, el("span", { class: "klt-al-r", text: "Frei" })]);
+        const banner = el("div", { class: "klt-al-banner", role: "alert", hidden: true });
+        const list = el("div", { class: "klt-al-list" });
+        const stamp = el("span");
+        const refresh = el("button", { type: "button", class: "klt-al-refresh", title: "Kalender neu laden", onclick: () => hol(true) }, [ico("refresh-cw"), stamp]);
+        const count = el("span", { class: "klt-al-count", "aria-live": "polite" });
+        const legende = (s, t) => el("span", null, [el("span", { class: "klt-al-seg-b", "data-s": s }), t]);
+        const uebernehmen = el("button", {
+            type: "button", class: "klt-al-btn klt-al-btn-pri", onclick: anwenden,
+            title: "Setzt das Feld „Bearbeiter“ im Ticket. Gespeichert wird erst mit „Speichern“."
+        }, ["Übernehmen"]);
+        const foot = el("div", { class: "klt-al-foot" }, [
+            el("div", { class: "klt-al-legend" }, [legende("busy", "gebucht"), legende("tentative", "vorläufig"), legende("oof", "abwesend"), legende("workingElsewhere", "woanders tätig"), refresh]),
+            count,
+            el("button", { type: "button", class: "klt-al-btn klt-al-btn-sec", onclick: abbrechen }, ["Abbrechen"]),
+            uebernehmen
+        ]);
+        [head, tools, banner, scale, list, foot].forEach((n) => root.appendChild(n));
+        container.appendChild(root);
+
+        function gewaehlt() {
+            return Object.keys(state.sel).filter((k) => state.sel[k]);
+        }
+        function zeigeFehler(text) {
+            banner.textContent = text;
+            banner.hidden = !text;
+        }
+        function abbrechen() {
+            if (!state.arbeitet) {
+                o.onCancel();
+            }
+        }
+        function anwenden() {
+            if (state.arbeitet) {
+                return;
+            }
+            state.arbeitet = true;
+            uebernehmen.disabled = true;
+            zeigeFehler("");
+            Promise.resolve().then(() => o.onApply(gewaehlt())).catch((err) => {
+                console.warn("klToolbox Auslastung: Zuweisen fehlgeschlagen:", err);
+                state.arbeitet = false;
+                uebernehmen.disabled = false;
+                zeigeFehler(err && err.message ? err.message : "Zuweisen fehlgeschlagen.");
+            });
+        }
+
+        function renderTools() {
+            sortBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-k") === state.sort)));
+            freiBtn.setAttribute("aria-pressed", String(state.nurFrei));
+        }
+
+        function renderScale() {
+            const now = jetztStunde(new Date());
+            scaleTime.textContent = "";
+            [8, 10, 12, 14, 16].forEach((h) => scaleTime.appendChild(el("span", { style: "left:" + links(h), text: String(h) })));
+            if (now >= T0 && now <= T1) {
+                scaleTime.appendChild(el("span", { class: "klt-al-now-label", style: "left:" + links(now), text: S.fmt(now) }));
+            }
+        }
+
+        function renderList() {
+            const now = jetztStunde(new Date());
+            let rows = o.techs.map((t) => {
+                const m = state.loading ? null : ((state.res && state.res.models[t.mail]) || { error: "kein Postfach", items: [], work: S.DEFAULT_WORK });
+                const a = m === null ? { tone: "loading", statusText: "lädt …", freeHours: null, summary: "Kalender wird geladen" } : S.analyse(m, now);
+                return { t: t, mail: t.mail, m: m, a: a };
+            });
+            if (state.q) {
+                rows = rows.filter((r) => r.t.name.toLowerCase().indexOf(state.q) !== -1 || r.mail.indexOf(state.q) !== -1);
+            }
+            if (state.nurFrei) {
+                rows = rows.filter((r) => r.a.tone === "free");
+            }
+            const frei = (r) => (r.a.freeHours === null ? -1 : r.a.freeHours);
+            if (state.sort === "verf") {
+                rows.sort((x, y) => ((y.a.tone === "free") - (x.a.tone === "free")) || (frei(y) - frei(x)) || x.t.name.localeCompare(y.t.name, "de"));
+            } else {
+                rows.sort((x, y) => x.t.name.localeCompare(y.t.name, "de"));
+            }
+            const scroll = list.scrollTop;
+            list.textContent = "";
+            if (!rows.length) {
+                list.appendChild(el("div", { class: "klt-al-empty", text: state.nurFrei ? "Gerade ist niemand frei." : "Keine Treffer." }));
+            }
+            rows.forEach((r) => {
+                const sel = !!state.sel[r.mail];
+                const exp = state.exp === r.mail;
+                const cb = el("input", { type: "checkbox", "aria-label": r.t.name + " zuweisen" });
+                cb.checked = sel;
+                const toggle = () => {
+                    state.sel[r.mail] = !state.sel[r.mail];
+                    renderList();
+                };
+                cb.addEventListener("change", toggle);
+                const stufe = (r.a.freeHours === null || r.a.tone === "oof") ? null : (r.a.freeHours >= FREI_VIEL ? "hi" : (r.a.freeHours < FREI_WENIG ? "lo" : "mid"));
+                const hatTermine = !!(r.m && !r.m.error && r.m.items.length);
+                const tr = balken(r.m, now, hatTermine, () => {
+                    state.exp = exp ? null : r.mail;
+                    renderList();
+                }, "Termine von " + r.t.name + " heute: " + r.a.summary);
+                if (hatTermine) {
+                    tr.setAttribute("aria-expanded", String(exp));
+                }
+                const line = el("div", { class: "klt-al-grid" }, [
+                    cb,
+                    el("button", { type: "button", class: "klt-al-who", onclick: toggle, "aria-pressed": String(sel) }, [
+                        el("span", { class: "klt-al-av", "aria-hidden": "true", text: initialen(r.t.name) }),
+                        el("span", null, [el("span", { class: "klt-al-name", text: r.t.name }), el("span", { class: "klt-al-mail", text: r.mail })])
+                    ]),
+                    el("span", { class: "klt-al-pill", "data-tone": r.a.tone }, [ico(TON_ICON[r.a.tone] || "clock"), r.a.statusText]),
+                    tr,
+                    el("span", { class: "klt-al-free", "data-level": stufe, text: (r.a.freeHours === null || r.a.tone === "oof") ? "–" : S.fmtHours(r.a.freeHours) })
+                ]);
+                const row = el("div", { class: "klt-al-row", "data-selected": String(sel), "data-dim": String(r.a.tone === "oof" || r.a.tone === "unknown") }, [line]);
+                if (exp && hatTermine) {
+                    const det = el("div", { class: "klt-al-detail" });
+                    r.m.items.forEach((i) => {
+                        det.appendChild(el("div", null, [
+                            el("span", { class: "klt-al-t", text: S.fmt(i.start) + "–" + S.fmt(i.end) }),
+                            el("span", { class: "klt-al-seg-b klt-al-sw", "data-s": i.status, "aria-hidden": "true" }),
+                            el("span", { class: "klt-al-s", text: i.status === "free" ? "frei" : "Gebucht" }),
+                            el("span", { class: "klt-al-k", text: ART[i.status] || "" })
+                        ]));
+                    });
+                    row.appendChild(det);
+                }
+                list.appendChild(row);
+            });
+            list.scrollTop = scroll;
+            const n = gewaehlt().length;
+            count.textContent = n === 1 ? "1 ausgewählt" : n + " ausgewählt";
+            stamp.textContent = state.res ? "Microsoft 365, Stand " + S.fmt(jetztStunde(state.res.at)) : (state.loading ? "Microsoft 365 wird abgefragt …" : "Microsoft 365");
+        }
+
+        function hol(force) {
+            state.loading = !state.res;
+            zeigeFehler("");
+            renderList();
+            lade(mails, force).then((res) => {
+                state.res = res;
+                state.loading = false;
+                renderList();
+            }).catch((err) => {
+                console.warn("klToolbox Auslastung: Abruf fehlgeschlagen:", err);
+                state.loading = false;
+                zeigeFehler("Kalender konnten nicht geladen werden (" + (err && err.message ? err.message : "unbekannter Fehler") + "). Zuweisen geht trotzdem.");
+                renderList();
+            });
+        }
+
+        // "jetzt"-Marke jede Minute nachziehen, nach Ablauf des Zwischenspeichers neu holen
+        const timer = setInterval(() => {
+            renderScale();
+            if (state.res && (new Date() - state.res.at) >= CACHE_MS) {
+                hol(false);
+            } else {
+                renderList();
+            }
+        }, 60 * 1000);
+
+        renderTools();
+        renderScale();
+        hol(false);
+        search.focus();
+
+        return {
+            destroy: () => {
+                clearInterval(timer);
+                root.remove();
+            }
+        };
+    }
+
+    function schliessePanel() {
+        if (!panel) {
+            return;
+        }
+        const p = panel;
+        panel = null;
+        window.removeEventListener("keydown", p.taste, true);
+        p.p.destroy();
+        p.wrap.remove();
+    }
+
+    function zeigePanel(feld, d) {
+        const wrap = el("div", { id: "__klt_al_wrap", class: "klt-scope klt-al-wrap" });
+        wrap.addEventListener("mousedown", (e) => {
+            if (e.target === wrap) {
+                schliessePanel();
+            }
+        });
+        document.body.appendChild(wrap);
+        // Esc gehoert dem Panel - sonst schliesst das Ticketsystem das Ticket
+        const taste = (e) => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                schliessePanel();
+            }
+        };
+        window.addEventListener("keydown", taste, true);
+        const p = mountPanel(wrap, {
+            techs: d.techs,
+            selected: d.gewaehlt,
+            onCancel: schliessePanel,
+            onApply: (mails) => {
+                if (!feld.isConnected) {
+                    return Promise.reject(new Error("Das Ticket wurde inzwischen gewechselt – Fenster schließen und neu öffnen."));
+                }
+                return setzeBearbeiter(feld, mails).then(schliessePanel);
+            }
+        });
+        panel = { wrap: wrap, p: p, taste: taste };
+    }
+
+    let oeffnet = false;
+    function oeffnePanel() {
+        if (panel) {
+            schliessePanel();
+            return;
+        }
+        if (!an() || oeffnet) {
+            return;
+        }
+        const feld = bearbeiterFeld();
+        if (!feld) {
+            console.warn("klToolbox Auslastung: Feld „Bearbeiter“ nicht gefunden (" + SEL.label + " / " + SEL.feld + ").");
+            meldung("Das Feld „Bearbeiter“ wurde im Ticket nicht gefunden.");
+            return;
+        }
+        oeffnet = true;
+        stoppe();
+        oeffneStill(feld).then((root) => liesAuswahl(root)).then((d) => schliesseStill().then(() => d), (err) => schliesseStill().then(() => {
+            throw err;
+        })).then((d) => {
+            oeffnet = false;
+            if (d.techs.length === 0) {
+                throw new Error("Die Bearbeiter-Auswahl enthält keine Einträge mit E-Mail-Adresse.");
+            }
+            zeigePanel(feld, d);
+        }).catch((err) => {
+            oeffnet = false;
+            console.warn("klToolbox Auslastung: Fenster nicht geöffnet:", err);
+            meldung(err && err.message ? err.message : "Bearbeiter-Auswahl nicht lesbar.");
+        });
+    }
+    window.klAuslastungPanel = oeffnePanel;
+
     // ------------------------------------------------------ Ausloeser
 
     // Nach Klick/Taste auf einem Auswahlfeld: gehoert es zu "Bearbeiter" und
@@ -421,7 +936,7 @@
 
     function beiEreignis(ev) {
         const t = ev.target;
-        if (!t || typeof t.closest !== "function") {
+        if (still || !t || typeof t.closest !== "function") {
             return;
         }
         if (t.closest(SEL.liste)) {
@@ -455,6 +970,7 @@
         }
         if (!an()) {
             stoppe();
+            schliessePanel();
         }
     });
     document.addEventListener("click", beiEreignis, true);

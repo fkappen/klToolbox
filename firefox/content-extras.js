@@ -1,6 +1,6 @@
 // Version
-// version = "1.15.2"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-04"
+// version = "1.16.0"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-07"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -22,6 +22,11 @@
 //   ftTicketLeisteV2 - neue Ticket-Leiste (Design-Handoff 2026-12-04): Systeme
 //                   des Kunden als Chips mit Zustand, Aktionen daneben,
 //                   bei wenig Platz kompakt. Standard aus; aus = alte Leiste.
+//                   Seit 3.64.0 eine Zeile ueber die volle Breite: Ticketalter
+//                   links, Blaettern des Ticketsystems rechts.
+//   ftAuslastung  - Knopf "Zuweisen" in der Ticket-Leiste: oeffnet das Fenster
+//                   "Bearbeiter zuweisen" mit der Auslastung der Kollegen
+//                   (content-auslastung.js). Standard aus.
 // Ausserdem beantwortet es die Popup-Anfrage "ticketKontext" (Kunde und
 // Ticketnummer der offenen Ticketansicht).
 //
@@ -47,6 +52,7 @@
         ftDu: true,
         ftCockpit: true,
         ftTicketLeisteV2: false,
+        ftAuslastung: false,
         // nur zum Mitbekommen von Aenderungen (Knopf neu zeichnen)
         duKontakte: [],
         // Topf: nur Tickets ohne Bearbeiter (Standard, Vorgabe Felix 2026-11-30);
@@ -1463,8 +1469,8 @@
     // ensureTeilen() an; hier werden sie nur in die Leiste umgehaengt. Bei
     // wenig Platz wird die Leiste kompakt: Chips ohne Beschriftung, die
     // Aktionen aus TB_UEBERLAUF wandern hinter den Knopf "...".
-    const TB_REIHE = ["__tt_termin_tbtn", "__tt_ne_tbtn", "__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
-    const TB_UEBERLAUF = ["__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
+    const TB_REIHE = ["__tt_termin_tbtn", "__tt_ne_tbtn", "__klt_al_tbtn", "__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
+    const TB_UEBERLAUF = ["__klt_al_tbtn", "__tt_abo_tbtn", "__tt_route_tbtn", "__tt_makro_tbtn", "__klt_share_btn"];
     const TB_HYSTERESE = 16;
     let tbBeobachter = null;
 
@@ -1487,21 +1493,20 @@
         if (!tb) {
             return;
         }
-        const r = tb.getBoundingClientRect();
-        if (r.width <= 0) {
+        // Seit 3.64.0 ist der Block mit der Leiste eine Zeile ueber die volle
+        // Breite (CSS): links die Leiste, rechts das Blaettern des
+        // Ticketsystems. Frei ist, was das Blaettern uebrig laesst.
+        const host = bar.parentElement;
+        if (!host || host.clientWidth <= 0) {
             return;   // unsichtbar - beim naechsten Durchlauf erneut
         }
-        const cs = getComputedStyle(tb);
-        let frei = r.width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-        // liegt der Block mit der Leiste in einer Flex-Zeile neben anderen
-        // Bloecken, steht deren Breite nicht zur Verfuegung
-        const host = bar.parentElement;
-        if (host && host !== tb && host.parentElement === tb && /flex/.test(cs.display) && !/^column/.test(cs.flexDirection)) {
-            for (const k of tb.children) {
-                const ks = getComputedStyle(k);
-                if (k !== host && ks.position !== "absolute" && ks.position !== "fixed") {
-                    frei -= k.getBoundingClientRect().width;
-                }
+        const cs = getComputedStyle(host);
+        let frei = host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        for (const k of host.children) {
+            const ks = getComputedStyle(k);
+            const w = k.getBoundingClientRect().width;
+            if (k !== bar && w > 0 && ks.position !== "absolute" && ks.position !== "fixed") {
+                frei -= w + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0) + (parseFloat(cs.columnGap) || 0);
             }
         }
         frei = Math.floor(frei);
@@ -1521,7 +1526,15 @@
             const w = k.getBoundingClientRect().width;
             if (w > 0) {
                 const ks = getComputedStyle(k);
-                noetig += w + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
+                // Aktionen bzw. der Strich davor stehen per margin auto
+                // rechts - der gemessene linke Rand ist dort kein Bedarf
+                let rand = (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
+                if (k.classList.contains("__klt_tb_akt")) {
+                    rand = 0;
+                } else if (k.classList.contains("__klt_tb_teiler") && !k.classList.contains("__klt_tb_teiler0")) {
+                    rand = (parseFloat(ks.marginRight) || 0) * 2;
+                }
+                noetig += w + rand;
                 n++;
             }
         }
@@ -1534,10 +1547,6 @@
         }
         if (bar.dataset.mode !== neu) {
             bar.dataset.mode = neu;
-        }
-        const grenze = frei + "px";
-        if (bar.style.maxWidth !== grenze) {
-            bar.style.maxWidth = grenze;
         }
         if (neu !== alt) {
             schliesseTiMenu();
@@ -1556,8 +1565,13 @@
             }
             if (!an) {
                 if (bar) {
-                    // zurueck zur alten Leiste: Aktions-Knoepfe wieder direkt
+                    // zurueck zur alten Leiste: Ticketalter wieder an den
+                    // Anfang des Bandes, Aktions-Knoepfe wieder direkt
                     // in den Block; die Chips baut ensureTicketInfo() neu
+                    const alter = bar.querySelector(":scope > .__tt_wait_badge");
+                    if (alter && tb.parentElement) {
+                        tb.parentElement.insertBefore(alter, tb.parentElement.firstChild);
+                    }
                     for (const b of Array.from(bar.querySelectorAll(".__klt_tb_akt > .__tt_tbtn"))) {
                         b.classList.remove("__klt_tb_ueber");
                         host.appendChild(b);
@@ -1573,6 +1587,11 @@
                 bar.dataset.mode = "gruppiert";
                 bar.setAttribute("role", "toolbar");
                 bar.setAttribute("aria-label", "Ticket-Leiste");
+                // Strich hinter dem Ticketalter (nur sichtbar, wenn es da ist)
+                const teiler0 = document.createElement("span");
+                teiler0.className = "__klt_tb_teiler __klt_tb_teiler0";
+                teiler0.setAttribute("aria-hidden", "true");
+                bar.appendChild(teiler0);
                 const umg = document.createElement("div");
                 umg.className = "__klt_tb_umg";
                 umg.setAttribute("role", "group");
@@ -1636,6 +1655,19 @@
             if (!akt || !mehr) {
                 continue;
             }
+            // Ticketalter (legt content-termin.js an den Anfang des Bandes)
+            // an den Anfang der Leiste holen - eigenes Element, kein Knoten
+            // des Ticketsystems. Dessen Blaettern bleibt, wo es ist, und
+            // steht per CSS rechts in derselben Zeile.
+            const band = tb.parentElement;
+            const alter = band ? band.querySelector(":scope > .__tt_wait_badge") : null;
+            if (alter) {
+                const doppelt = bar.querySelector(":scope > .__tt_wait_badge");
+                if (doppelt) {
+                    doppelt.remove();
+                }
+                bar.insertBefore(alter, bar.firstChild);
+            }
             // neu angelegte Aktions-Knoepfe einsammeln
             for (const k of Array.from(host.children)) {
                 if (k.classList.contains("__tt_tbtn")) {
@@ -1659,6 +1691,34 @@
                 mehr.hidden = ohne;
             }
             tbFit(bar);
+        }
+    }
+
+    // Knopf "Zuweisen" (ftAuslastung): oeffnet das Fenster "Bearbeiter
+    // zuweisen" aus content-auslastung.js. Steht in der alten Leiste als
+    // normaler Knopf, in der neuen bei den Aktionen.
+    function ensureAuslastungKnopf() {
+        const an = aktiv("ftAuslastung");
+        for (const tb of document.querySelectorAll(".ap-toolbar--fullscreen-at-top")) {
+            const da = tb.querySelector(".__klt_al_tbtn");
+            if (an && !da) {
+                const host = tb.firstElementChild || tb;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "ap-button light __tt_tbtn __klt_al_tbtn";
+                btn.title = "Bearbeiter zuweisen – mit der Auslastung der Kollegen aus Microsoft 365";
+                klIconText(btn, "users", "Zuweisen");
+                btn.addEventListener("click", () => {
+                    if (typeof window.klAuslastungPanel === "function") {
+                        window.klAuslastungPanel();
+                    } else {
+                        console.warn("klToolbox: Auslastungs-Modul nicht geladen (Erweiterung neu laden).");
+                    }
+                });
+                host.appendChild(btn);
+            } else if (!an && da) {
+                da.remove();
+            }
         }
     }
 
@@ -2829,6 +2889,11 @@
             ensureTeilen();
         } catch (err) {
             console.warn("klToolbox: Teilen-Knopf fehlgeschlagen:", err);
+        }
+        try {
+            ensureAuslastungKnopf();
+        } catch (err) {
+            console.warn("klToolbox: Knopf Zuweisen fehlgeschlagen:", err);
         }
         try {
             ensureLeisteV2();

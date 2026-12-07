@@ -1,4 +1,4 @@
-/* Version 3.7.1 - 2026-12-03 - FK
+/* Version 3.8.0 - 2026-12-07 - FK
    Module im Ticketsystem (Vorlagen, Termin, Anfahrt, Makros, Zusatzfunktionen)
    im selben Design wie das Popup: Tokens, Dosis, Pillen, Balken-Motiv,
    heller und dunkler Modus, Lucide statt Emoji.
@@ -663,25 +663,65 @@ tr.__klt_cursor > td:first-child {
     --tb-font: Tahoma, Verdana, "Segoe UI", sans-serif;
     --tb-mono: Consolas, "Cascadia Mono", monospace;
 }
-.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) > div:first-child { justify-content: flex-end; }
+/* Eine Zeile ueber die volle Ticketbreite (seit 3.64.0): Der Block des
+   Ticketsystems, in dem die Leiste haengt, wird zur weissen Zeile. Darin links
+   die Leiste (Ticketalter, Systeme, Aktionen), rechts das Blaettern des
+   Ticketsystems - dessen Knoten bleiben an ihrem Platz und werden nur per
+   order nach rechts gestellt (nicht umhaengen: gehoeren dem Ticketsystem). */
+.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) {
+    float: none !important;
+    display: flex !important;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4px 6px;
+    background: #fff;
+    border: 1px solid #d6d6d6;
+    border-radius: 8px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .06);
+}
+.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) > div:first-child {
+    order: 2;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    margin-left: 4px;
+    padding-left: 8px;
+    border-left: 1px solid #d6d6d6;
+    font: 600 12px/1 Tahoma, Verdana, "Segoe UI", sans-serif;
+    color: #3d3d3d;
+    white-space: nowrap;
+}
 .__klt_tb {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 4px;
-    width: fit-content;
-    max-width: 100%;
-    margin: 2px 0 0 auto;
-    padding: 4px 6px;
-    background: #fff;
-    border: 1px solid var(--tb-line);
-    border-radius: 8px;
-    box-shadow: 0 1px 2px rgb(0 0 0 / .06);
     font: 600 12px/1 var(--tb-font);
     color: var(--tb-text);
     white-space: nowrap;
 }
-.__klt_tb:not(:has(.__tt_tbtn, .__klt_ti_btn)) { display: none; }
+.__klt_tb:not(:has(.__tt_tbtn, .__klt_ti_btn, .__tt_wait_badge)) { display: none; }
+/* Ticketalter als erstes Element der Leiste (Farbe setzt content-termin.js) */
+.__klt_tb > .__tt_wait_badge {
+    position: static !important;
+    box-sizing: border-box;
+    height: 24px;
+    padding: 0 10px !important;
+    margin-right: 2px;
+    flex: none;
+    font: 700 12px/1 var(--tb-font) !important;
+}
+.__klt_tb_teiler0 { display: none; }
+.__klt_tb > .__tt_wait_badge + .__klt_tb_teiler0 { display: block; }
+/* Aktionen stehen rechts: der Strich davor schiebt (margin auto); ohne
+   Systeme fehlt der Strich, dann schieben die Aktionen selbst */
+.__klt_tb_umg + .__klt_tb_teiler { margin-left: auto; }
+.__klt_tb_umg:not(:has(.__klt_ti_btn)) ~ .__klt_tb_akt { margin-left: auto; }
 .__klt_tb_umg, .__klt_tb_akt { display: flex; align-items: center; gap: 4px; flex: none; }
 .__klt_tb_umg:not(:has(.__klt_ti_btn)) { display: none; }
 .__klt_tb_teiler { width: 1px; height: 20px; margin: 0 4px; background: var(--tb-line); flex: none; }
@@ -782,7 +822,7 @@ tr.__klt_cursor > td:first-child {
    "..." - die Knoepfe bleiben unsichtbar an dessen Stelle liegen, damit ihre
    Fenster (Anfahrt, Teilen ...) dort aufgehen. Passt auch das nicht, bricht
    die Leiste um statt abzuschneiden. */
-.__klt_tb[data-mode="kompakt"] { flex-wrap: wrap; row-gap: 4px; justify-content: flex-end; }
+.__klt_tb[data-mode="kompakt"] { flex-wrap: wrap; row-gap: 4px; }
 .__klt_tb[data-mode="kompakt"] .__klt_tb_umg,
 .__klt_tb[data-mode="kompakt"] .__klt_ti.__klt_ti_leiste { flex: 0 1 auto; flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .__klt_tb[data-mode="kompakt"] .__klt_tb_text:not(.bleibt),
@@ -1291,3 +1331,157 @@ tr.__klt_cursor > td:first-child {
 .klt-al3a-bar > [data-s="workingElsewhere"] { background: #d9e2c0; }
 .klt-al3a-bar > .klt-al3a-now { width: 2px; margin-left: -1px; background: #c0392b; }
 .klt-al3a-hinweis { padding: 3px 6px; font: 400 11px/1.3 Tahoma, Verdana, "Segoe UI", sans-serif; color: #9d6613; background: #fdf3e0; border-top: 1px solid #e4e4e4; }
+
+/* ------------------------------------------------------------ Bearbeiter zuweisen
+   (content-auslastung.js, ftAuslastung; Design-Handoff C.14, Variante 3b).
+   Eigenes Fenster im Farbschema der Erweiterung: die Werte kommen aus den
+   Tokens von .klt-scope (hell/dunkel ueber light-dark), Akzent = Markenfarbe. */
+html.klt-al-still .ap-floating-choice-list { visibility: hidden !important; pointer-events: none !important; }
+.klt-al-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 8vh 12px 12px;
+    box-sizing: border-box;
+    background: rgb(0 0 0 / .28);
+}
+.klt-al-meldung {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    max-width: calc(100vw - 32px);
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line-hairline);
+    border-left: 4px solid var(--state-warning);
+    background: var(--surface-page);
+    color: var(--text-body);
+    box-shadow: var(--shadow-md);
+    font: 400 14px/1.4 var(--font-core);
+}
+.klt-al {
+    --al-text: var(--text-body); --al-muted: var(--text-muted); --al-head: var(--text-heading); --al-link: var(--text-link);
+    --al-page: var(--surface-page); --al-card: var(--surface-card); --al-tint: var(--surface-tint); --al-sunken: var(--surface-sunken);
+    --al-field: var(--surface-field); --al-offhours: light-dark(#e4e4e4, #12191f);
+    --al-accent: var(--surface-accent); --al-accent-hover: var(--surface-accent-hover); --al-accent-soft: var(--surface-accent-soft);
+    --al-hair: var(--line-hairline); --al-line: var(--line-default); --al-line-accent: var(--line-accent);
+    --al-ok: var(--state-success); --al-ok-soft: var(--state-success-soft); --al-ok-ink: light-dark(#5d6c1a, #cfe088);
+    --al-warn: var(--state-warning); --al-warn-soft: var(--state-warning-soft); --al-danger: var(--state-danger);
+    --al-bar: var(--bar-fill); --al-strip: var(--bar-strip-fill);
+    --al-seg-busy: light-dark(var(--brand-p), var(--brand-p-300));
+    --al-seg-tent-a: light-dark(color-mix(in srgb, var(--brand-p) 55%, #fff), var(--brand-p-300));
+    --al-seg-tent-b: var(--surface-accent-soft);
+    --al-seg-oof-a: light-dark(#929292, #6f8290); --al-seg-oof-b: light-dark(#e4e4e4, #222f36);
+    --al-seg-else: light-dark(color-mix(in srgb, var(--brand-a) 45%, #fff), color-mix(in srgb, var(--brand-a) 35%, #12191f));
+    --al-shadow: var(--shadow-md); --al-ring: var(--ring-focus);
+    --al-font: var(--font-core);
+}
+.klt-al, .klt-al * { box-sizing: border-box; }
+.klt-al {
+  width: 780px; max-width: calc(100vw - 24px);
+  background: var(--al-page); color: var(--al-text);
+  font: 400 14px/1.35 var(--al-font);
+  border: 1px solid var(--al-hair); border-radius: 8px; box-shadow: var(--al-shadow); overflow: hidden;
+}
+.klt-al button, .klt-al input { font: inherit; color: inherit; margin: 0; }
+.klt-al button { cursor: pointer; background: transparent; border: 0; padding: 0; }
+.klt-al button:focus-visible, .klt-al input:focus-visible { outline: none; box-shadow: var(--al-ring); }
+.klt-al svg.klt-al-ic { width: 14px; height: 14px; flex: none; }
+
+/* Kopf (Panel-Grundform B.1) */
+.klt-al-head { display: flex; align-items: center; gap: 10px; background: var(--al-bar); color: #fff; border-bottom: 4px solid var(--al-strip); padding: 9px 14px; }
+.klt-al-head b { font: 600 15px/1.3 var(--al-font); }
+.klt-al-head span { font-size: 13px; opacity: .85; flex: 1; }
+.klt-al-close { width: 26px; height: 26px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.klt-al-close:hover { background: rgb(255 255 255 / .14); }
+
+/* Werkzeugzeile */
+.klt-al-tools { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--al-hair); }
+.klt-al-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--al-line); border-radius: 5px; background: var(--al-field); color: var(--al-muted); }
+.klt-al-search:focus-within { border-color: var(--al-accent); box-shadow: var(--al-ring); }
+.klt-al-search input { flex: 1; width: 100%; min-width: 0; border: 0 !important; outline: none; background: transparent !important; box-shadow: none !important; padding: 0 !important; height: auto !important; color: var(--al-text); }
+.klt-al-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 999px; background: var(--al-sunken); }
+.klt-al-seg button { height: 28px; padding: 0 12px; border-radius: 999px; font: 600 12.5px/1 var(--al-font); color: var(--al-muted); }
+.klt-al-seg button[aria-pressed="true"] { background: var(--al-card); color: var(--al-link); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.klt-al .klt-al-chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--al-line) !important; color: var(--al-link); font: 600 12.5px/1 var(--al-font); }
+.klt-al-chip[aria-pressed="true"] { border-color: var(--al-line-accent) !important; background: var(--al-accent-soft); }
+
+/* Raster: Auswahl | Techniker | Jetzt | Tagesbalken | Frei */
+.klt-al-grid { display: grid; grid-template-columns: 28px 210px 150px minmax(0, 1fr) 70px; align-items: center; column-gap: 10px; }
+.klt-al-scale { padding: 10px 20px 4px; font: 600 11px/1 var(--al-font); color: var(--al-muted); text-transform: uppercase; letter-spacing: .05em; align-items: end; }
+.klt-al-scale-time { position: relative; height: 16px; }
+.klt-al-scale-time span { position: absolute; bottom: 0; transform: translateX(-50%); text-transform: none; letter-spacing: 0; }
+.klt-al-scale-time .klt-al-now-label { background: var(--al-danger); color: #fff; border-radius: 999px; padding: 2px 5px; font-weight: 700; font-size: 10px; bottom: -2px; }
+.klt-al-scale .klt-al-r { text-align: right; }
+
+.klt-al-list { max-height: 470px; overflow: auto; padding: 2px 8px 8px; }
+.klt-al-row { border-radius: 6px; margin-bottom: 2px; }
+.klt-al-row[data-selected="true"] { background: var(--al-accent-soft); }
+.klt-al-row .klt-al-grid { min-height: 44px; padding: 0 6px; }
+.klt-al-row[data-dim="true"] .klt-al-grid { opacity: .72; }
+.klt-al-row input[type="checkbox"] { width: 16px; height: 16px; margin-left: 4px; accent-color: var(--al-accent); cursor: pointer; }
+.klt-al-who { display: flex; align-items: center; gap: 9px; min-width: 0; text-align: left; }
+.klt-al-av { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font: 700 11px/1 var(--al-font); background: var(--al-accent-soft); color: var(--al-link); }
+.klt-al-row[data-selected="true"] .klt-al-av { background: var(--al-accent); color: #fff; }
+.klt-al-who > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.klt-al-name { font: 600 14px/1.15 var(--al-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.klt-al-mail { font-size: 11.5px; line-height: 1.15; color: var(--al-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.klt-al-pill { justify-self: start; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 22px; padding: 0 9px; border-radius: 999px; font: 600 11.5px/1 var(--al-font); white-space: nowrap; overflow: hidden; }
+.klt-al-pill svg.klt-al-ic { width: 12px; height: 12px; }
+.klt-al-pill[data-tone="free"] { background: var(--al-ok-soft); color: var(--al-ok-ink); }
+.klt-al-pill[data-tone="busy"] { background: var(--al-warn-soft); color: var(--al-warn); }
+.klt-al-pill[data-tone="oof"], .klt-al-pill[data-tone="off"] { background: var(--al-sunken); color: var(--al-text); }
+.klt-al-pill[data-tone="unknown"], .klt-al-pill[data-tone="loading"] { background: var(--al-sunken); color: var(--al-muted); }
+
+/* Tagesbalken */
+.klt-al-track { position: relative; display: block; width: 100%; height: 18px; border-radius: 4px; background: var(--al-offhours); overflow: hidden; }
+button.klt-al-track:hover { box-shadow: 0 0 0 1px var(--al-line-accent); }
+.klt-al-work { position: absolute; top: 0; bottom: 0; background: var(--al-card); box-shadow: inset 0 0 0 1px var(--al-hair); }
+.klt-al-seg-b { position: absolute; top: 3px; bottom: 3px; border-radius: 2px; }
+.klt-al-seg-b[data-s="busy"] { background: var(--al-seg-busy); }
+.klt-al-seg-b[data-s="tentative"] { background: repeating-linear-gradient(45deg, var(--al-seg-tent-a) 0 3px, var(--al-seg-tent-b) 3px 6px); }
+.klt-al-seg-b[data-s="oof"] { background: repeating-linear-gradient(45deg, var(--al-seg-oof-a) 0 3px, var(--al-seg-oof-b) 3px 6px); }
+.klt-al-seg-b[data-s="workingElsewhere"] { top: 0; bottom: 0; border-radius: 0; background: var(--al-seg-else); }
+.klt-al-nowline { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--al-danger); }
+.klt-al-track-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 600 11px/1 var(--al-font); color: var(--al-muted); }
+
+.klt-al-free { text-align: right; font: 700 14px/1 var(--al-font); font-variant-numeric: tabular-nums; }
+.klt-al-free[data-level="hi"] { color: var(--al-ok); }
+.klt-al-free[data-level="lo"] { color: var(--al-warn); }
+
+.klt-al-detail { margin: 0 6px 0 264px; padding: 4px 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.klt-al-detail > div { display: grid; grid-template-columns: 96px 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.3; }
+.klt-al-detail .klt-al-t { font-variant-numeric: tabular-nums; color: var(--al-muted); }
+.klt-al-detail .klt-al-sw { position: static; width: 10px; height: 10px; border-radius: 2px; }
+.klt-al-detail .klt-al-s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.klt-al-detail .klt-al-k { font-size: 11.5px; color: var(--al-muted); }
+
+.klt-al-banner { margin: 8px 14px 0; padding: 7px 10px; border-left: 3px solid var(--al-danger); border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--al-danger) 12%, transparent); font-size: 13px; }
+.klt-al-empty { padding: 18px 14px; color: var(--al-muted); text-align: center; }
+
+/* Fuß */
+.klt-al-foot { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-top: 1px solid var(--al-hair); background: var(--al-tint); }
+.klt-al-legend { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; line-height: 1; color: var(--al-muted); }
+.klt-al-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.klt-al-legend .klt-al-seg-b { position: static; display: inline-block; width: 12px; height: 8px; }
+.klt-al-refresh { display: inline-flex; align-items: center; gap: 5px; color: var(--al-muted); font-size: 11.5px; border-radius: 999px; padding: 2px 4px !important; }
+.klt-al-refresh:hover { color: var(--al-link); }
+.klt-al-refresh svg.klt-al-ic { width: 11px; height: 11px; }
+.klt-al-count { font: 600 12.5px/1 var(--al-font); color: var(--al-head); }
+.klt-al-btn { height: 32px; padding: 0 16px !important; border-radius: 999px; font: 600 13px/1 var(--al-font) !important; border: 1px solid transparent !important; }
+.klt-al-btn-sec { color: var(--al-link); border-color: var(--al-line) !important; }
+.klt-al-btn-sec:hover { background: var(--al-accent-soft) !important; border-color: var(--al-line-accent) !important; }
+.klt-al-btn-pri { background: var(--al-accent) !important; color: #fff !important; }
+.klt-al-btn-pri:hover { background: var(--al-accent-hover) !important; }
+
+.klt-al-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.klt-al { max-height: calc(100vh - 8vh - 24px); display: flex; flex-direction: column; }
+.klt-al-list { flex: 1 1 auto; min-height: 80px; }
+.klt-al-btn[disabled] { opacity: .55; cursor: default; }
+.klt-al-banner[hidden] { display: none; }

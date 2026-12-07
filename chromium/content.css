@@ -822,7 +822,7 @@ tr.__klt_cursor > td:first-child {
    "..." - die Knoepfe bleiben unsichtbar an dessen Stelle liegen, damit ihre
    Fenster (Anfahrt, Teilen ...) dort aufgehen. Passt auch das nicht, bricht
    die Leiste um statt abzuschneiden. */
-.__klt_tb[data-mode="kompakt"] { flex-wrap: wrap; row-gap: 4px; justify-content: flex-end; }
+.__klt_tb[data-mode="kompakt"] { flex-wrap: wrap; row-gap: 4px; }
 .__klt_tb[data-mode="kompakt"] .__klt_tb_umg,
 .__klt_tb[data-mode="kompakt"] .__klt_ti.__klt_ti_leiste { flex: 0 1 auto; flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .__klt_tb[data-mode="kompakt"] .__klt_tb_text:not(.bleibt),
