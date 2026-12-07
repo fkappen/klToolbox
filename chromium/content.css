@@ -1,4 +1,4 @@
-/* Version 3.8.0 - 2026-12-07 - FK
+/* Version 3.8.1 - 2026-12-07 - FK
    Module im Ticketsystem (Vorlagen, Termin, Anfahrt, Makros, Zusatzfunktionen)
    im selben Design wie das Popup: Tokens, Dosis, Pillen, Balken-Motiv,
    heller und dunkler Modus, Lucide statt Emoji.
@@ -667,9 +667,15 @@ tr.__klt_cursor > td:first-child {
    Ticketsystems, in dem die Leiste haengt, wird zur weissen Zeile. Darin links
    die Leiste (Ticketalter, Systeme, Aktionen), rechts das Blaettern des
    Ticketsystems - dessen Knoten bleiben an ihrem Platz und werden nur per
-   order nach rechts gestellt (nicht umhaengen: gehoeren dem Ticketsystem). */
-.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) {
+   order nach rechts gestellt (nicht umhaengen: gehoeren dem Ticketsystem).
+   Die Zeile haengt an html.klt-tbv2 (setzt content-extras.js), nicht an der
+   fertigen Leiste: das Ticketsystem baut den Block bei jedem Ticketwechsel
+   neu auf, er soll sofort als Zeile dastehen. Lose Knoepfe (bis sie in der
+   Leiste haengen) bleiben unsichtbar. */
+html.klt-tbv2 .ap-toolbar--fullscreen-at-top > div:first-child > .__tt_tbtn { display: none !important; }
+html.klt-tbv2 .ap-toolbar--fullscreen-at-top > div:first-child {
     float: none !important;
+    min-height: 38px;
     display: flex !important;
     align-items: center;
     gap: 4px;
@@ -681,12 +687,12 @@ tr.__klt_cursor > td:first-child {
     border-radius: 8px;
     box-shadow: 0 1px 2px rgb(0 0 0 / .06);
 }
-.ap-toolbar--fullscreen-at-top > div:has(> .__klt_tb) > div:first-child {
+html.klt-tbv2 .ap-toolbar--fullscreen-at-top > div:first-child > div:first-child:not(.__klt_tb) {
     order: 2;
+    margin-left: auto;
     flex: none;
     align-items: center;
     justify-content: flex-end;
-    margin-left: 4px;
     padding-left: 8px;
     border-left: 1px solid #d6d6d6;
     font: 600 12px/1 Tahoma, Verdana, "Segoe UI", sans-serif;
@@ -711,11 +717,14 @@ tr.__klt_cursor > td:first-child {
     position: static !important;
     box-sizing: border-box;
     height: 24px;
+    min-width: 58px;
+    justify-content: center;
     padding: 0 10px !important;
     margin-right: 2px;
     flex: none;
     font: 700 12px/1 var(--tb-font) !important;
 }
+.__klt_tb { margin-right: 4px; }
 .__klt_tb_teiler0 { display: none; }
 .__klt_tb > .__tt_wait_badge + .__klt_tb_teiler0 { display: block; }
 /* Aktionen stehen rechts: der Strich davor schiebt (margin auto); ohne

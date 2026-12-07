@@ -1,5 +1,5 @@
 // Version
-// version = "1.16.0"  (Modul Ticket-Extras, klToolbox)
+// version = "1.16.1"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-07"
 // autor   = "FK"
 //
@@ -1555,6 +1555,12 @@
 
     function ensureLeisteV2() {
         const an = settings.modTicket !== false && settings.ftTicketLeisteV2 === true;
+        // Die Zeile selbst haengt an dieser Klasse (CSS), nicht an der fertigen
+        // Leiste: das Ticketsystem baut den Block bei jedem Ticketwechsel neu
+        // auf - so steht er sofort als Zeile da und springt nicht um.
+        if (document.documentElement.classList.contains("klt-tbv2") !== an) {
+            document.documentElement.classList.toggle("klt-tbv2", an);
+        }
         for (const tb of document.querySelectorAll(".ap-toolbar--fullscreen-at-top")) {
             const host = tb.firstElementChild || tb;
             let bar = null;
@@ -1693,6 +1699,17 @@
             tbFit(bar);
         }
     }
+
+    // Fuer content-termin.js: neue Leiste sofort nachziehen (gleich nach dem
+    // Anlegen der Knoepfe bzw. vor dem Ticketalter), ohne auf tick() zu warten.
+    window.klLeisteV2Sync = function () {
+        if (settings.modTicket === false || settings.ftTicketLeisteV2 !== true) {
+            return;
+        }
+        ensureTeilen();
+        ensureAuslastungKnopf();
+        ensureLeisteV2();
+    };
 
     // Knopf "Zuweisen" (ftAuslastung): oeffnet das Fenster "Bearbeiter
     // zuweisen" aus content-auslastung.js. Steht in der alten Leiste als

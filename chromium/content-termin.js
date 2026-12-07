@@ -1,5 +1,5 @@
 // Version
-// version = "1.27.1"  (Modul Ticket-Termin, klToolbox)
+// version = "1.28.0"  (Modul Ticket-Termin, klToolbox)
 // datum   = "2026-12-07"
 // autor   = "FK"
 //
@@ -749,6 +749,8 @@
 
     let badgeTicketNr = "";
     let badgeCreatedAt = null;
+    let badgeNachfassTimer = null;
+    let badgeNachfassRest = 40;
 
     function getPrioText() {
         const el = klTicketRoot().querySelector(".ap-select[type='apTicketPriority'] .one-liner");
@@ -1015,30 +1017,38 @@
         // volle Breite) und positionieren es absolut an dessen linker Kante.
         const host = tb.parentElement || tb;
         let badge = wurzel.querySelector(".__tt_wait_badge");
+        // Neue Ticket-Leiste (content-extras.js, ftTicketLeisteV2): das Alter
+        // gehoert dort an den Anfang der Leiste. Das Ticketsystem baut die
+        // Leiste bei jedem Ticketwechsel neu auf (gemessen 2026-12-07) -
+        // die neue Leiste deshalb hier sofort anlegen lassen.
+        klLeisteSync();
+        const leisteV2 = tb.querySelector(".__klt_tb");
         if (!badgeCreatedAt) {
-            if (badge) {
-                // In der neuen Ticket-Leiste den Platz halten (nur
-                // unsichtbar): beim Ticketwechsel sind die Eintraege kurz
-                // nicht da - mit dem Entfernen rutschte die ganze Leiste
-                // nach links und beim Wiederkommen zurueck.
-                if (badge.parentElement && badge.parentElement.classList.contains("__klt_tb")) {
-                    if (badge.style.visibility !== "hidden") {
-                        badge.style.visibility = "hidden";
-                    }
-                } else {
-                    badge.remove();
+            // Eintraege noch nicht geladen (Ticketwechsel) oder kein Ticket
+            if (leisteV2 && badgeTicketNr) {
+                // Platzhalter: haelt die Breite frei, damit die Leiste nicht
+                // verrutscht, wenn das Alter kurz danach erscheint
+                if (!badge) {
+                    badge = document.createElement("span");
+                    badge.className = "__tt_wait_badge";
+                    leisteV2.insertBefore(badge, leisteV2.firstChild);
                 }
+                if (badge.dataset.t !== "leer") {
+                    badge.dataset.t = "leer";
+                    badge.dataset.c = "";
+                    badge.dataset.i = "";
+                    badge.title = "";
+                    setBadgeContent(badge, "clock", "–", 12);
+                    badge.style.cssText = BADGE_STYLE_BASE + "background:transparent;visibility:hidden;";
+                }
+            } else if (badge) {
+                badge.remove();
             }
             return;
         }
         if (!badge) {
             badge = document.createElement("span");
             badge.className = "__tt_wait_badge";
-            // Neue Ticket-Leiste (content-extras.js, ftTicketLeisteV2): das
-            // Alter gehoert dort an den Anfang der Leiste. Gleich dort
-            // anlegen - sonst steht es nach jedem Ticketwechsel erst kurz
-            // links oben im Band und springt dann in die Leiste.
-            const leisteV2 = tb.querySelector(".__klt_tb");
             if (leisteV2) {
                 leisteV2.insertBefore(badge, leisteV2.firstChild);
             } else {
@@ -1305,6 +1315,34 @@
         // wodurch ein noch aelterer Zeitstempel sichtbar werden kann.
         badgeCreatedAt = findOldestEntryDate();
         renderWaitBadge();
+        // Nach einem Ticketwechsel laden die Eintraege nach. Der allgemeine
+        // Seitenscan laeuft hoechstens alle 1,2 s - das Alter kam dadurch als
+        // Letztes. Solange es fehlt, alle 250 ms nur das Alter nachsehen
+        // (hoechstens 10 s lang).
+        if (!badgeCreatedAt && badgeNachfassTimer === null && badgeNachfassRest > 0) {
+            badgeNachfassRest--;
+            badgeNachfassTimer = setTimeout(() => {
+                badgeNachfassTimer = null;
+                if (moduleEnabled) {
+                    ensureWaitBadge();
+                }
+            }, 250);
+        } else if (badgeCreatedAt) {
+            badgeNachfassRest = 40;
+        }
+    }
+
+    // Neue Ticket-Leiste (content-extras.js) sofort nachziehen lassen, statt
+    // auf deren naechsten Durchlauf zu warten - sonst stehen die Knoepfe nach
+    // jedem Ticketwechsel erst lose im Block und springen dann in die Leiste.
+    function klLeisteSync() {
+        if (typeof window.klLeisteV2Sync === "function") {
+            try {
+                window.klLeisteV2Sync();
+            } catch (err) {
+                console.warn("klToolbox: Ticket-Leiste nicht nachziehbar:", err);
+            }
+        }
     }
 
     // Aeltester Eintrags-Zeitstempel aus dem DOM (kein API-Token noetig).
@@ -2521,6 +2559,14 @@
                 mBtn.addEventListener("click", () => toggleMakroPanel(mBtn));
                 return mBtn;
             });
+        }
+        if (attached) {
+            // neue Leiste im selben Zug aufbauen (kein Zwischenzustand) und
+            // das Ticketalter bzw. dessen Platzhalter gleich mit anlegen
+            klLeisteSync();
+            if (!klTicketRoot().querySelector(".__tt_wait_badge")) {
+                ensureWaitBadge();
+            }
         }
         // Kein schwebender Fallback mehr: ohne Ticket-Toolbar (Startseite,
         // Ticketliste) gibt es keinen Termin-Button.
