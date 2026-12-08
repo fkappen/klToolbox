@@ -1,5 +1,5 @@
 // Version
-// version = "1.1.0"  (Modul Auslastung, klToolbox)
+// version = "1.1.1"  (Modul Auslastung, klToolbox)
 // datum   = "2026-12-07"
 // autor   = "FK"
 //
@@ -9,7 +9,7 @@
 // ("frei bis 14:00", "belegt bis 11:30", "abwesend") und ein Mini-Balken des
 // Tages. Dazu das eigene Fenster "Bearbeiter zuweisen" (Variante 3b, Knopf
 // "Zuweisen" in der Ticket-Leiste; siehe Abschnitt Panel). Schalter
-// ftAuslastung (Optionen -> Ticketsystem-Funktionen einzeln), Standard aus.
+// ftAuslastung (Optionen -> Ticketsystem-Funktionen einzeln), Standard an (seit 3.65.0).
 //
 // Daten: Frei/Belegt aus Microsoft 365 (getSchedule), Abruf im Hintergrund
 // ueber die vorhandene Anmeldung (Nachricht m365Auslastung). Abgefragt werden
@@ -53,7 +53,7 @@
     const CACHE_MS = 5 * 60 * 1000;
     const WARTE_MS = 20000;
 
-    const DEFAULTS = { modTicket: true, ftAuslastung: false };
+    const DEFAULTS = { modTicket: true, ftAuslastung: true };
     let settings = Object.assign({}, DEFAULTS);
     let cache = {};                     // Schluessel Datum|Adressen -> { at, models }
     let aktiv = null;                   // { root, res, fehler, laedt, gefragt, timer, beob }

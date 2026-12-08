@@ -1,6 +1,6 @@
 // Version
-// version = "2.12.0"
-// datum   = "2026-12-04"
+// version = "2.12.1"
+// datum   = "2026-12-07"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -88,10 +88,10 @@ const FT_DEFAULTS = {
     ftRouletteNurFrei: true,
     ftDu: true,
     ftCockpit: true,
-    // neu in 3.62.0 - neue Ticket-Leiste, bis zum Test im Alltag aus
-    ftTicketLeisteV2: false,
-    // neu in 3.63.0 - Auslastung der Kollegen in der Bearbeiter-Auswahl, bis zum Test aus
-    ftAuslastung: false
+    // neu in 3.62.0 - neue Ticket-Leiste, seit 3.65.0 Standard an
+    ftTicketLeisteV2: true,
+    // neu in 3.63.0 - Auslastung der Kollegen in der Bearbeiter-Auswahl, seit 3.65.0 Standard an
+    ftAuslastung: true
 };
 
 // Wartezeit-Ampel: vier Stufen (gruen -> gelb -> rot -> lila). Schwellwerte

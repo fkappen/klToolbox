@@ -1,6 +1,6 @@
 // Version
-// version = "1.17.1"
-// datum   = "2026-12-03"
+// version = "1.17.2"
+// datum   = "2026-12-07"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -435,8 +435,23 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         let root = null;
         let node = editor ? editor.parentElement : null;
         let depth = 0;
+        // Das Mail-Fenster ist der naechste Vorfahre mit der Beschriftung "An:"
+        // AUSSERHALB des Editors (gemessen 2026-12-07: DIV ohne Kinder, Text
+        // "An:"). Vorher genuegte "An:" irgendwo im Text - beim Antworten
+        // steht das im zitierten Mailkopf ("Gesendet: ... An: ..."), die Suche
+        // endete dann schon am Editor selbst und fand keinen Empfaenger
+        // ("Guten Tag," ohne Namen, Meldungen 2026-12-03 und 2026-12-07).
+        const hatAnZeile = (n) => {
+            for (const el of n.querySelectorAll("label, span, div, td")) {
+                if (el.childElementCount === 0 && (el.textContent || "").trim() === "An:" &&
+                    !(editor && editor.contains(el))) {
+                    return true;
+                }
+            }
+            return false;
+        };
         while (node && node !== document.body && depth < 10) {
-            if ((node.textContent || "").includes("An:")) {
+            if (hatAnZeile(node)) {
                 root = node;
                 break;
             }
@@ -450,6 +465,10 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         let hits = [];
         for (const el of root.querySelectorAll("span, div")) {
             if (el.childElementCount > 1) {
+                continue;
+            }
+            // Text im Editor (zitierte Mail) ist nie ein Empfaenger-Chip
+            if (editor && editor.contains(el)) {
                 continue;
             }
             const m = re.exec((el.textContent || "").trim());

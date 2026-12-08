@@ -2,6 +2,27 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.65.2",
+            "d": "08.12.2026",
+            "p": [
+                "Ticket-Leiste: Ist die Anmeldung bei Microsoft 365 abgelaufen, steht dort jetzt „Microsoft 365: neu anmelden“ statt „Monitoring nicht erreichbar“. Ein Klick meldet neu an und lädt die Systeme des Kunden."
+            ]
+        },
+        {
+            "v": "3.65.1",
+            "d": "07.12.2026",
+            "p": [
+                "Anrede beim Antworten auf eine E-Mail: Der Empfänger wird wieder erkannt. Bisher blieb es dort bei „Guten Tag,“ ohne Namen, weil der zitierte Mailtext die Erkennung störte."
+            ]
+        },
+        {
+            "v": "3.65.0",
+            "d": "07.12.2026",
+            "p": [
+                "Die neue Ticket-Leiste (eine Zeile mit Ticketalter, Systemen, Aktionen und Blättern) und der Knopf „Zuweisen“ mit der Auslastung der Kollegen sind jetzt von Haus aus eingeschaltet. Wer sie nicht möchte: Optionen → Ticketsystem-Funktionen einzeln."
+            ]
+        },
+        {
             "v": "3.64.0",
             "d": "07.12.2026",
             "p": [

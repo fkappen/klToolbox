@@ -1,6 +1,6 @@
 // Version
-// version = "1.21.0"
-// datum   = "2026-12-07"
+// version = "1.21.1"
+// datum   = "2026-12-08"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -1830,7 +1830,9 @@ async function tiHolen(ref, contact) {
     const alt = tiCache.get(ck);
     if (alt && Date.now() - alt.at < (alt.fehler ? TI_FEHLER_MS : TI_CACHE_MS)) {
         if (alt.fehler) {
-            throw new Error(alt.fehler);
+            const e = new Error(alt.fehler);
+            e.m365Expired = alt.abgelaufen === true;
+            throw e;
         }
         return { data: alt.data };
     }
@@ -1876,7 +1878,7 @@ async function tiAbruf(cfg, ck, ref, contact) {
         return { data: data };
     } catch (err) {
         // Fehler kurz merken: kein Wiederholen im Sekundentakt
-        tiCache.set(ck, { at: Date.now(), fehler: String(err && err.message || err) });
+        tiCache.set(ck, { at: Date.now(), fehler: String(err && err.message || err), abgelaufen: !!(err && err.m365Expired) });
         throw err;
     }
 }
@@ -1903,7 +1905,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const r = await tiHolen(String(msg.ref || "").trim(), String(msg.contact || "").trim().slice(0, 120));
             sendResponse(r.aus ? { ok: false, aus: true } : { ok: true, data: r.data });
         } catch (err) {
-            sendResponse({ ok: false, error: String(err && err.message || err) });
+            // reauth: die Microsoft-Anmeldung ist abgelaufen - die Ticket-Leiste
+            // bietet dann "neu anmelden" statt "Monitoring nicht erreichbar"
+            sendResponse({ ok: false, error: String(err && err.message || err), reauth: !!(err && err.m365Expired) });
         }
     })();
     return true;
@@ -2492,6 +2496,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 const alt = (await m365Storage({ m365Auth: null })).m365Auth;
                 const neu = await m365Authorize(cfg, true, (alt && alt.account && alt.account.upn) ? alt.account.upn : "", false);
                 await m365MerkeFehler("");
+                // gemerkte Fehler der Monitoring-Abfrage verwerfen: sie soll
+                // nach der Anmeldung sofort wieder laufen, nicht erst nach
+                // Ablauf der Fehler-Merkzeit
+                tiCache.clear();
                 sendResponse({ ok: true, account: neu.account });
             } else if (msg.type === "m365Check") {
                 // Einrichtungsassistent: gilt die Anmeldung noch? (Token-Abruf

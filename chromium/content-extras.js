@@ -1,6 +1,6 @@
 // Version
-// version = "1.16.1"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-07"
+// version = "1.17.1"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-08"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -21,12 +21,12 @@
 //                   Fehler des Kunden (nur mit eingerichteter Monitoring-API)
 //   ftTicketLeisteV2 - neue Ticket-Leiste (Design-Handoff 2026-12-04): Systeme
 //                   des Kunden als Chips mit Zustand, Aktionen daneben,
-//                   bei wenig Platz kompakt. Standard aus; aus = alte Leiste.
+//                   bei wenig Platz kompakt. Standard an (seit 3.65.0); aus = alte Leiste.
 //                   Seit 3.64.0 eine Zeile ueber die volle Breite: Ticketalter
 //                   links, Blaettern des Ticketsystems rechts.
 //   ftAuslastung  - Knopf "Zuweisen" in der Ticket-Leiste: oeffnet das Fenster
 //                   "Bearbeiter zuweisen" mit der Auslastung der Kollegen
-//                   (content-auslastung.js). Standard aus.
+//                   (content-auslastung.js). Standard an (seit 3.65.0).
 // Ausserdem beantwortet es die Popup-Anfrage "ticketKontext" (Kunde und
 // Ticketnummer der offenen Ticketansicht).
 //
@@ -51,8 +51,8 @@
         ftRoulette: true,
         ftDu: true,
         ftCockpit: true,
-        ftTicketLeisteV2: false,
-        ftAuslastung: false,
+        ftTicketLeisteV2: true,
+        ftAuslastung: true,
         // nur zum Mitbekommen von Aenderungen (Knopf neu zeichnen)
         duKontakte: [],
         // Topf: nur Tickets ohne Bearbeiter (Standard, Vorgabe Felix 2026-11-30);
@@ -1462,7 +1462,7 @@
     }
 
     // ---------------------------------------------------------- Ticket-Leiste V2
-    // Design-Handoff 2026-12-04 (ftTicketLeisteV2, Standard aus): eine Leiste
+    // Design-Handoff 2026-12-04 (ftTicketLeisteV2, Standard an): eine Leiste
     // mit zwei Gruppen - links die Systeme des Kunden als Chips (Zeile der
     // Monitoring-Daten), rechts die Aktionen am Ticket (Termin, Nicht
     // erreicht ...). Die Aktions-Knoepfe legen weiter content-termin.js und
@@ -1899,13 +1899,51 @@
         // (Benutzerliste des Kunden wird dort gerade erst geladen)
         // sichtbarer Hinweis statt leerer Leiste (Wunsch 2026-12-04); Klick
         // fragt erneut (Fehler merkt der Hintergrund-Dienst eine Minute)
-        const melde = (grund) => {
+        const melde = (grund, reauth) => {
             if (!zeile.isConnected || zeile.dataset.stand !== stand) {
                 return;
             }
             console.info("klToolbox: Monitoring-Daten nicht verfügbar:", grund);
             zeile.textContent = "";
             schliesseTiMenu();
+            // Microsoft-Anmeldung abgelaufen (Meldung 2026-12-08: der Hinweis
+            // "Monitoring nicht erreichbar" fuehrte in die Irre): sagen, was
+            // fehlt - der Klick meldet neu an und fragt danach erneut
+            if (reauth) {
+                const a = tiKnopf("key-round", "Microsoft 365: neu anmelden",
+                    "Die Anmeldung bei Microsoft 365 ist abgelaufen – ohne sie kommen keine Monitoring-Daten.\nKlick: neu anmelden", "", "__klt_ti_aus");
+                a.classList.remove("__klt_ti_ohne");
+                a.addEventListener("click", () => {
+                    a.disabled = true;
+                    klIconText(a, "key-round", "Anmeldung läuft…");
+                    const nochmal = (fehler) => {
+                        if (!a.isConnected) {
+                            return;
+                        }
+                        a.disabled = false;
+                        klIconText(a, "key-round", "Microsoft 365: neu anmelden");
+                        a.title = "Anmeldung fehlgeschlagen: " + String(fehler).slice(0, 300) + "\nKlick: erneut versuchen";
+                    };
+                    try {
+                        chrome.runtime.sendMessage({ type: "m365Reauth" }, (res) => {
+                            const fehler = chrome.runtime.lastError
+                                ? chrome.runtime.lastError.message
+                                : (res && res.ok ? "" : ((res && res.error) || "keine Antwort"));
+                            if (fehler) {
+                                nochmal(fehler);
+                                return;
+                            }
+                            zeile.dataset.stand = "";
+                            ensureTicketInfo();
+                        });
+                    } catch (err) {
+                        nochmal(err && err.message || err);
+                    }
+                });
+                zeile.appendChild(a);
+                zeile.hidden = false;
+                return;
+            }
             const h = tiKnopf("triangle-alert", "Monitoring nicht erreichbar",
                 String(grund).slice(0, 300) + "\nKlick: erneut versuchen", "", "__klt_ti_aus");
             h.classList.remove("__klt_ti_ohne");
@@ -1939,7 +1977,7 @@
                 }
                 if (!res || !res.ok || !res.data) {
                     if (res && res.error) {
-                        melde(res.error);
+                        melde(res.error, res.reauth === true);
                     }
                     return;
                 }
