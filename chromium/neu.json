@@ -2,6 +2,13 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.65.3",
+            "d": "08.12.2026",
+            "p": [
+                "Termin-Fenster: Fehlt die Verbindung zu Microsoft 365 (nicht eingerichtet, nicht angemeldet, Anmeldung abgelaufen), steht das jetzt gleich beim Öffnen im Fenster – mit Knopf zum Anmelden. Bisher erschien der Hinweis erst nach dem Klick und konnte unter dem Bildrand liegen."
+            ]
+        },
+        {
             "v": "3.65.2",
             "d": "08.12.2026",
             "p": [

@@ -1,6 +1,6 @@
 // Version
-// version = "1.28.0"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-12-07"
+// version = "1.28.1"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-08"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -3875,6 +3875,14 @@
                 note.appendChild(b);
             }
             note.style.display = "";
+            // Der Hinweis macht das Fenster hoeher. Haengt es von oben herab
+            // (Knopf "Termin" in der Ticket-Leiste), darf er samt Knopfzeile
+            // nicht unter dem Bildrand verschwinden (Meldung 2026-12-08:
+            // "passiert nichts") - dann das Fenster nach oben ruecken.
+            const pr = panel.getBoundingClientRect();
+            if (panel.isConnected && panel.style.top && panel.style.top !== "auto" && pr.bottom > window.innerHeight - 8) {
+                panel.style.top = Math.max(8, window.innerHeight - 8 - pr.height) + "px";
+            }
         }
 
         const bar = document.createElement("div");
@@ -4181,6 +4189,11 @@
                 calendar.disable();
             }
             positionPanel(panel, anchor);
+            // Nicht bereit: gleich beim Oeffnen sagen, was fehlt - nicht erst
+            // nach dem Klick auf "Outlook (Microsoft 365)"
+            if (!ready) {
+                m365Hinweis();
+            }
         }
 
         function statusKern(st) {
@@ -4210,21 +4223,30 @@
             chrome.runtime.sendMessage({ type: "m365OpenOptions", anchor: "m365" });
         }
 
-        function onM365Click() {
-            if (!m365 || !m365.ok || !m365.identity) {
+        // Zeigt, was fuer "Outlook (Microsoft 365)" noch fehlt.
+        // true = Hinweis steht, Anlegen geht so nicht.
+        function m365Hinweis() {
+            if (!m365 || !m365.ok) {
+                // kein Stand vom Hintergrund-Dienst - meist wurde die
+                // Erweiterung aktualisiert, waehrend diese Seite offen war
+                showNote("Die Erweiterung antwortet gerade nicht (z. B. nach einem Update). Bitte die Seite neu laden (F5) - bis dahin ICS oder Outlook Web verwenden.", "", null);
+                showAlternatives(true);
+                return true;
+            }
+            if (!m365.identity) {
                 showNote("Microsoft 365 direkt steht in diesem Browser nicht zur Verfügung. Bitte ICS oder Outlook Web verwenden.", "", null);
                 showAlternatives(true);
-                return;
+                return true;
             }
             if (!m365.configured) {
                 showNote("Microsoft 365 ist noch nicht eingerichtet: Bitte die aktuellen Einstellungen importieren (Optionen → Sicherung → Importieren) und danach unter „Microsoft 365“ auf „Verbinden“ klicken.",
                     "Optionen öffnen", openOptionsM365);
-                return;
+                return true;
             }
             if (!m365.permission) {
                 showNote("Der Zugriff auf Microsoft 365 wurde noch nicht erteilt - das geht nur auf der Optionen-Seite: dort unter „Microsoft 365“ auf „Verbinden“ klicken.",
                     "Optionen öffnen", openOptionsM365);
-                return;
+                return true;
             }
             if (!m365.connected) {
                 showNote("Noch nicht bei Microsoft 365 angemeldet - die Anmeldung nutzt das Firmenkonto aus dem Browser.", "Jetzt anmelden", (b) => {
@@ -4244,6 +4266,13 @@
                         });
                     });
                 });
+                return true;
+            }
+            return false;
+        }
+
+        function onM365Click() {
+            if (m365Hinweis()) {
                 return;
             }
             note.style.display = "none";
@@ -4376,6 +4405,23 @@
                     if (err) {
                         buttons.forEach((b) => { b.disabled = false; });
                         m365Btn.textContent = "Outlook (Microsoft 365)";
+                        if (res && res.reauth) {
+                            showNote("Die Anmeldung bei Microsoft 365 ist abgelaufen - der Termin wurde NICHT angelegt.", "Jetzt anmelden", (b) => {
+                                b.disabled = true;
+                                b.textContent = "Anmeldung läuft…";
+                                sendeM365({ type: "m365Reauth" }, (e3) => {
+                                    if (e3) {
+                                        showNote("Anmeldung fehlgeschlagen: " + e3, "Optionen öffnen", openOptionsM365);
+                                        return;
+                                    }
+                                    refreshM365State(() => {
+                                        showNote("Wieder angemeldet - jetzt bitte „Outlook (Microsoft 365)“ erneut klicken.", "", null);
+                                    });
+                                });
+                            });
+                            showAlternatives(true);
+                            return;
+                        }
                         showNote("Termin konnte nicht in Outlook angelegt werden: " + err +
                             (owner ? " - Tipp: unter „Anlegen in“ auf den eigenen Kalender wechseln (Einladung an " + kol.name + ")." : " - alternativ ICS oder Outlook Web verwenden."), "", null);
                         showAlternatives(true);
