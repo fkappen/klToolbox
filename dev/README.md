@@ -57,7 +57,7 @@ Steuerung über die Adresse (beliebig kombinierbar):
 | Parameter | Werte | Wirkung |
 |---|---|---|
 | `m365` | `bereit` (Standard), `abgemeldet`, `abgelaufen`, `uneingerichtet`, `keinzugriff`, `ohneidentity`, `stumm` | Zustand der Microsoft-Anmeldung; `stumm` = der Hintergrund-Dienst antwortet nicht |
-| `info` | `ansprechpartner` (Standard), `kunde`, `reauth`, `fehler`, `aus` | Antwort der Monitoring-API; `kunde` = kein Gerät zum Ansprechpartner, nur Arbeitsplätze des Kunden |
+| `info` | `ansprechpartner` (Standard), `kunde`, `reauth`, `fehler`, `wackelt`, `aus` | Antwort der Monitoring-API; `kunde` = kein Gerät zum Ansprechpartner, nur Arbeitsplätze des Kunden; `wackelt` = die ersten zwei Anfragen scheitern (Klick auf den Hinweis fragt erneut) |
 | `mail` | `neu`, `antwort`, `ohnean`, `ohneleiste` | öffnet das Mail-Fenster; `antwort` mit zitiertem Mailkopf („An:“ im Text); die letzten beiden lösen die Selbstprüfung aus |
 | `ticket` | `ok` (Standard), `ohneleiste`, `ohnenr`, `geparkt` | Aufbau des Ticketfensters; `ohneleiste` und `ohnenr` lösen die Selbstprüfung aus (nach etwa 7 s) |
 | `klick` | `termin`, `m365`, `anrede`, `vorlagen`, `zuweisen`, `ninja`, `fern` (kommagetrennt, der Reihe nach) | klickt nach dem Aufbau die genannten Knöpfe |

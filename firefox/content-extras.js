@@ -1,5 +1,5 @@
 // Version
-// version = "1.19.0"  (Modul Ticket-Extras, klToolbox)
+// version = "1.19.1"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-09"
 // autor   = "FK"
 //
@@ -1970,12 +1970,40 @@
             const h = tiKnopf("triangle-alert", "Monitoring nicht erreichbar",
                 String(grund).slice(0, 300) + "\nKlick: erneut versuchen", "", "__klt_ti_aus");
             h.classList.remove("__klt_ti_ohne");
-            h.addEventListener("click", () => {
-                zeile.dataset.stand = "";
-                ensureTicketInfo();
-            });
+            // Erneut fragen - am gemerkten Fehler des Hintergrund-Dienstes
+            // vorbei (erneut). Der Knopf zeigt kurz "Wird geprüft…", damit
+            // der Klick sichtbar etwas tut, auch wenn wieder derselbe
+            // Fehler kommt (Meldung 2026-12-09: "geklickt, es passiert nichts").
+            const nochmal = () => {
+                if (!h.isConnected || h.disabled) {
+                    return;
+                }
+                h.disabled = true;
+                klIconText(h, "refresh-cw", "Wird geprüft…");
+                setTimeout(() => {
+                    if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+                        return;
+                    }
+                    // Kunde bleibt im Merker: so bleibt der Knopf stehen, bis die Antwort da ist
+                    zeile.dataset.stand = kunde + "|?erneut";
+                    zeile.dataset.erneut = "1";
+                    ensureTicketInfo();
+                }, 700);
+            };
+            h.addEventListener("click", nochmal);
             zeile.appendChild(h);
             zeile.hidden = false;
+            // Kurze Ausfaelle (Neustart der Monitoring-API) heilen von selbst:
+            // nach 30 s noch einmal fragen, hoechstens dreimal je Ticket
+            const auto = Number(zeile.dataset.auto) || 0;
+            if (auto < 3) {
+                setTimeout(() => {
+                    if (h.isConnected && zeile.dataset.stand === stand) {
+                        zeile.dataset.auto = String(auto + 1);
+                        nochmal();
+                    }
+                }, 30000);
+            }
         };
         const frage = (rest) => {
             // Bleibt die Antwort aus (Hintergrund-Dienst haengt, z. B. an der
@@ -1986,7 +2014,9 @@
                     melde("Keine Antwort der Erweiterung nach 20 Sekunden.");
                 }
             }, 20000);
-            chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh }, (res) => {
+            const erneut = zeile.dataset.erneut === "1";
+            delete zeile.dataset.erneut;
+            chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh, erneut: erneut }, (res) => {
                 da = true;
                 clearTimeout(wache);
                 if (chrome.runtime.lastError) {
@@ -2004,6 +2034,7 @@
                     }
                     return;
                 }
+                delete zeile.dataset.auto;
                 zeigeWennFrei(res.data, 40);
                 if (rest > 0 && res.data.cipp && res.data.cipp.pending === true) {
                     setTimeout(() => {

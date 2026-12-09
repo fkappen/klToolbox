@@ -1,5 +1,5 @@
 // Version
-// version = "1.22.0"
+// version = "1.22.1"
 // datum   = "2026-12-09"
 // autor   = "FK"
 //
@@ -1826,7 +1826,12 @@ async function tiZugriff(cfg) {
     }
 }
 
-async function tiHolen(ref, contact) {
+// erneut = der Anwender hat am Hinweis "Monitoring nicht erreichbar" geklickt
+// (oder die Seite fragt nach der Wartezeit von selbst nach): ein gemerkter
+// FEHLER gilt dann nicht - sonst kaeme eine Minute lang dieselbe Antwort und
+// der Klick saehe wirkungslos aus (Meldung 2026-12-09). Gute Antworten
+// bleiben gemerkt.
+async function tiHolen(ref, contact, erneut) {
     const cfg = await tiConfig();
     if (!cfg) {
         return { aus: true };
@@ -1839,7 +1844,7 @@ async function tiHolen(ref, contact) {
     }
     const ck = cfg.basis + "|" + ref + "|" + contact.toLowerCase();
     const alt = tiCache.get(ck);
-    if (alt && Date.now() - alt.at < (alt.fehler ? TI_FEHLER_MS : TI_CACHE_MS)) {
+    if (alt && !(erneut && alt.fehler) && Date.now() - alt.at < (alt.fehler ? TI_FEHLER_MS : TI_CACHE_MS)) {
         if (alt.fehler) {
             const e = new Error(alt.fehler);
             e.m365Expired = alt.abgelaufen === true;
@@ -1913,7 +1918,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 sendResponse({ ok: true, bis: new Date(s.expiresAt).toISOString() });
                 return;
             }
-            const r = await tiHolen(String(msg.ref || "").trim(), String(msg.contact || "").trim().slice(0, 120));
+            const r = await tiHolen(String(msg.ref || "").trim(), String(msg.contact || "").trim().slice(0, 120), msg.erneut === true);
             sendResponse(r.aus ? { ok: false, aus: true } : { ok: true, data: r.data });
         } catch (err) {
             // reauth: die Microsoft-Anmeldung ist abgelaufen - die Ticket-Leiste

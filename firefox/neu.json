@@ -6,7 +6,8 @@
             "d": "09.12.2026",
             "p": [
                 "Diagnose kopieren: Neues Klemmbrett-Symbol unten im Popup. Ein Klick legt Version, Anmeldestand und die letzten Meldungen in die Zwischenablage – bei „geht nicht“ einfach ins Ticket oder in den Chat einfügen. Kennwörter, Tokens und Adressen sind nicht enthalten.",
-                "Microsoft 365: Die Anmeldung wird jetzt schon beim Start des Browsers still erneuert – der Hinweis „neu anmelden“ am Morgen sollte damit seltener kommen."
+                "Microsoft 365: Die Anmeldung wird jetzt schon beim Start des Browsers still erneuert – der Hinweis „neu anmelden“ am Morgen sollte damit seltener kommen.",
+                "„Monitoring nicht erreichbar“: Ein Klick fragt jetzt wirklich neu (bisher kam eine Minute lang dieselbe Antwort). Nach kurzen Ausfällen holt die Leiste die Daten nach 30 Sekunden von selbst nach."
             ]
         },
         {

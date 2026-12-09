@@ -96,10 +96,15 @@
     }
 
     // ------------------------------------------------------------ Monitoring
-    // info = ansprechpartner | kunde | reauth | fehler | aus
+    // info = ansprechpartner | kunde | reauth | fehler | wackelt | aus
     const info = P.get("info") || "ansprechpartner";
     const geraet = (n, an, extra) => Object.assign({ name: n, online: an, lastContact: "2026-12-09T08:00:00", url: "https://rmm.example/d/" + n, remoteUrl: "https://fern.example/" + n }, extra || {});
+    let tiAnfragen = 0;
     function ticketInfo() {
+        tiAnfragen++;
+        if (info === "wackelt" && tiAnfragen <= 2) {
+            return { ok: false, error: "Monitoring-API nicht erreichbar." };
+        }
         if (info === "aus") {
             return { ok: false, aus: true };
         }
