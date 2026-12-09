@@ -1,6 +1,6 @@
 // Version
-// version = "1.17.1"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-08"
+// version = "1.19.0"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-09"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -1087,6 +1087,28 @@
                 });
             }
         }
+        // Arbeitsplaetze des Kunden: liefert die API nur, wenn kein Geraet
+        // zum Ansprechpartner passt (z. B. Ansprechpartner "Microsoft
+        // Security") - der Kunde ist dann allein ueber die Kundennummer
+        // zugeordnet (Wunsch 2026-12-09, API ab 0.64.0)
+        const weitere = (ninja.status === "ok" && Array.isArray(ninja.clients))
+            ? ninja.clients.filter((g) => g && typeof g.name === "string" && g.name).slice(0, 40) : [];
+        if (weitere.length > 0) {
+            nListe.push({ kopf: "Geräte des Kunden" });
+            for (const g of weitere) {
+                const wer = tiText(g.lastUser).split(/[\\/]/).pop().slice(0, 40);
+                nListe.push({
+                    punkt: typeof g.online === "boolean" ? g.online : undefined,
+                    icon: "monitor",
+                    text: g.name,
+                    leise: [typeof g.online === "boolean" ? (g.online ? "online" : "offline") : "", wer].filter((x) => x).join(" · "),
+                    titel: tiGeraetInfo(g).concat(wer ? ["Benutzer: " + wer] : []).join("\n"),
+                    url: g.url,
+                    fern: g.remoteUrl,
+                    art: "kunde"
+                });
+            }
+        }
         if (orgUrl) {
             nListe.push({ icon: "building-2", text: "Kunde in NinjaOne", titel: "Geräteübersicht des Kunden", url: orgUrl });
         }
@@ -1113,7 +1135,7 @@
                 name = "NinjaOne";
                 icon = "building-2";
                 titel = "Kein Gerät zum Ansprechpartner gefunden – " +
-                    (nZiele > 1 ? "Server und Kunde in NinjaOne" : "Kunde in NinjaOne öffnen");
+                    (nZiele > 1 ? "Geräte und Kunde in NinjaOne" : "Kunde in NinjaOne öffnen");
             }
             if (name) {
                 const zusatz = [];
@@ -1212,7 +1234,8 @@
                 }
                 hosts.push({ art: e.art, text: e.text, punkt: punkt, url: e.url, fern: e.fern });
             }
-            const gruppe = (e) => (e.art !== "server" ? "Ansprechpartner" : (/RDS\d*$/i.test(String(e.text)) ? "Terminalserver" : "Server"));
+            const gruppe = (e) => (e.art === "kunde" ? "Geräte des Kunden"
+                : (e.art !== "server" ? "Ansprechpartner" : (/RDS\d*$/i.test(String(e.text)) ? "Terminalserver" : "Server")));
             const online = hosts.filter((e) => e.punkt === true).length;
             const bekannt = hosts.some((e) => typeof e.punkt === "boolean");
             const zahl = !bekannt ? tiZahl("neutral", hosts.length)
@@ -1223,7 +1246,7 @@
                     { url: hosts[0].fern, zusatz: [zahl], aria: aria }));
             } else if (hosts.length > 1) {
                 const hListe = [];
-                for (const gname of ["Ansprechpartner", "Terminalserver", "Server"]) {
+                for (const gname of ["Ansprechpartner", "Terminalserver", "Server", "Geräte des Kunden"]) {
                     const teil = hosts.filter((e) => gruppe(e) === gname)
                         .sort((a, b) => String(a.text).localeCompare(String(b.text), "de"));
                     if (teil.length > 0) {
@@ -2933,8 +2956,70 @@
     // ---------------------------------------------------------- Start
 
     let tickTimer = null;
+    // ---------------------------------------------------------- Selbstpruefung
+    // Aendert das Ticketsystem seinen Aufbau, fehlen die Knoepfe der
+    // Erweiterung ohne jede Fehlermeldung. Steht ein Ticketfenster (Titel
+    // "Ticket #...", nicht geparkt) laenger als 6 s ohne erkannte Knopfleiste
+    // oder ohne lesbare Ticketnummer, geht das in die Diagnose (klDiag, im
+    // Popup ueber "Diagnose kopieren" abrufbar). Nur im obersten Fenster.
+    let ankerSeit = 0;
+    function pruefeAnker() {
+        if (window.top !== window || settings.modTicket === false) {
+            return;
+        }
+        let offen = false;
+        for (const el of document.querySelectorAll(".dhtmlx_wins_title")) {
+            if (!/^Ticket #\d+/.test((el.textContent || "").trim())) {
+                continue;
+            }
+            // geparkte Fenster zeigen nur die Titelzeile (ca. 30 px)
+            const win = el.closest(".dhtmlx_window_active, .dhtmlx_window_inactive");
+            if (win && win.getBoundingClientRect().height >= 80) {
+                offen = true;
+                break;
+            }
+        }
+        if (!offen) {
+            ankerSeit = 0;
+            return;
+        }
+        const tb = ticketToolbar();
+        let nr = false;
+        if (tb) {
+            for (const li of klTicketRoot().querySelectorAll("li")) {
+                if (li.querySelector("i.ap-icon-arrow-join") && /^\d{4,10}/.test((li.textContent || "").trim())) {
+                    nr = true;
+                    break;
+                }
+            }
+        }
+        if (tb && nr) {
+            ankerSeit = 0;
+            return;
+        }
+        if (!ankerSeit) {
+            // Ticket baut sich noch auf: spaeter noch einmal ansehen
+            ankerSeit = Date.now();
+            setTimeout(schedule, 6500);
+            return;
+        }
+        if (Date.now() - ankerSeit < 6000) {
+            return;
+        }
+        if (!tb) {
+            klDiag("Ticketsystem", "Ticket ist offen, aber die Knopfleiste wurde nicht gefunden – die Knöpfe der Erweiterung fehlen (Aufbau des Ticketsystems geändert?)");
+        } else {
+            klDiag("Ticketsystem", "Ticket ist offen, aber die Ticketnummer wurde nicht gefunden – Termin und Bestätigung arbeiten ohne Nummer (Aufbau des Ticketsystems geändert?)");
+        }
+    }
+
     function tick() {
         tickTimer = null;
+        try {
+            pruefeAnker();
+        } catch (err) {
+            console.warn("klToolbox: Selbstprüfung fehlgeschlagen:", err);
+        }
         try {
             ensureChips();
         } catch (err) {

@@ -1,6 +1,6 @@
 // Version
-// version = "2.12.1"
-// datum   = "2026-12-07"
+// version = "2.13.0"
+// datum   = "2026-12-09"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -1640,6 +1640,7 @@ function exportAllSettings() {
         delete items.m365KollegenCache;   // Zugriffsrechte sind pro Nutzer verschieden
         delete items.m365KollegenAusgeblendet;
         delete items.m365LetzterFehler;   // Diagnose der eigenen Anmeldung
+        delete items.kltDiag;             // Meldungen fuer "Diagnose kopieren" (Popup)
         delete items.faviconMerk;         // Zwischenstand der Kachel-Symbole dieses Browsers
         delete items.faviconQuelle;
         delete items.duKontakte;          // persoenliche "per Du"-Merkliste

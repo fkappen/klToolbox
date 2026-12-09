@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>klToolbox Testseite: Ticket</title>
+<link rel="stylesheet" href="../../chromium/content.css">
+<style>
+    body { margin: 0; font: 13px Arial, sans-serif; background: #dfe3e8; min-height: 100vh; }
+    .dhtmlx_window_active, .dhtmlx_window_inactive { position: absolute; background: #f5f5f5; border: 1px solid #8a8f98; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+    .dhtmlx_wins_title { background: #4a5a6a; color: #fff; padding: 6px 10px; font-weight: bold; }
+    #ticketfenster { left: 16px; top: 16px; width: 1200px; z-index: 10; }
+    #mailfenster { left: 180px; top: 150px; width: 820px; z-index: 20; }
+    .ap-ticket-info { display: flex; flex-direction: column; position: relative; border-bottom: 1px solid #ccc; padding-bottom: 6px; }
+    .ap-toolbar--fullscreen-at-top { display: block; padding: 5px 10px; }
+    .ap-toolbar--fullscreen-at-top > div { float: right; }
+    .ap-toolbar--fullscreen-at-top::after { content: ""; display: block; clear: both; }
+    .bl { display: flex; justify-content: flex-end; align-items: center; height: 24px; }
+    .ap-ticket-info p, .ap-ticket-info ul { margin: 4px 12px; }
+    .ap-ticket-info ul { list-style: none; padding: 0; }
+    .feld { display: flex; gap: 8px; align-items: center; padding: 4px 12px; }
+    .feld > .ap-label, .feld > div:first-child { width: 130px; color: #555; }
+    .feld input[type=text] { width: 360px; padding: 3px 5px; }
+    .ap-select { border: 1px solid #aaa; background: #fff; padding: 3px 8px; min-width: 200px; }
+    .ap-button { border: 1px solid #9a9a9a; background: #e9e9e9; padding: 5px 12px; font: 13px Arial; border-radius: 3px; }
+    .verlauf { margin: 10px 12px; padding: 8px; background: #fff; border: 1px solid #ddd; }
+    .mailform { padding: 8px 12px; }
+    .zeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+    .zeile > div:first-child { width: 60px; color: #555; }
+    .multiValue { display: inline-flex; background: #e6e6e6; border-radius: 2px; padding: 2px 6px; }
+    .ck-editor__editable { min-height: 180px; background: #fff; border: 1px solid #bbb; padding: 6px 10px; }
+    .ck-editor__editable p { margin: 0 0 8px; }
+    .leiste { display: flex; gap: 8px; align-items: center; padding: 8px 0 2px; }
+    .ap-floating-choice-list { position: absolute; left: 300px; top: 200px; background: #fff; border: 1px solid #999; display: flex; z-index: 30; }
+    .ap-floating-choice-list .items { width: 200px; height: 200px; overflow: auto; }
+    .ap-floating-choice-list .item { padding: 1px 20px 1px 2px; }
+    .weak { color: #999; }
+    #protokoll { position: fixed; left: 8px; right: 8px; bottom: 6px; margin: 0; padding: 6px 8px; background: rgba(255,255,255,.92); border: 1px solid #999; font: 11px Consolas, monospace; white-space: pre-wrap; z-index: 5; max-height: 30vh; overflow: auto; }
+</style>
+</head>
+<body>
+
+<!-- Nachbau eines Ticketfensters: nur die Stellen, an denen die Ticket-Module
+     ansetzen (gemessen am echten Ticketsystem). Alle Daten sind erfunden. -->
+<div class="dhtmlx_window_active" id="ticketfenster">
+    <div class="dhtmlx_wins_title" id="tickettitel">Ticket #123456 - Drucker druckt nicht</div>
+    <div class="ap-ticket-info">
+        <div class="ap-toolbar--fullscreen-at-top" id="ticketleiste"><div><div class="bl">46 / 50</div></div></div>
+        <p><strong>10001 - Muster GmbH</strong> Musterstraße 1, 12345 Musterstadt</p>
+        <ul><li id="ticketnr">123456<button type="button"><i class="ap-icon ap-icon-arrow-join"></i></button></li></ul>
+    </div>
+    <div class="feld"><div class="ap-label">Bezeichnung:</div><input type="text" class="css-uzb1jv" value="Drucker druckt nicht"></div>
+    <div class="feld"><div class="ap-label">Bearbeiter:</div><div><div class="ap-select" id="bfeld">Erika Muster</div></div></div>
+    <div class="feld"><div>Ansprechpartner:</div><div><span><input type="text" class="css-4utdaq" id="ansprechpartner" value="Erika Muster"></span></div></div>
+    <div class="verlauf">
+        <div>aktualisiert am <strong>Mo. 07.12.2026</strong> um <strong>9:14 Uhr</strong></div>
+        <div>Erika Muster &lt;erika.muster@muster.example&gt;</div>
+        <p>Der Drucker im Empfang druckt seit heute Morgen nicht mehr.</p>
+        <button type="button" class="ap-button" id="mailauf">E-Mail schreiben</button>
+    </div>
+</div>
+
+<pre id="protokoll">lädt …</pre>
+
+<script src="fake-chrome-ticket.js"></script>
+<script>
+// ---------------------------------------------------------------- Aufbau nach Adresse
+const P = new URLSearchParams(location.search);
+document.getElementById("ticketfenster").style.width = (P.get("w") || "1200") + "px";
+
+// ticket = ok | ohneleiste | ohnenr | geparkt
+const ticketFall = P.get("ticket") || "ok";
+if (ticketFall === "ohneleiste") {
+    document.getElementById("ticketleiste").className = "toolbar-neu";
+}
+if (ticketFall === "ohnenr") {
+    document.querySelector("#ticketnr i").className = "ap-icon ap-icon-link-neu";
+}
+if (ticketFall === "geparkt") {
+    const f = document.getElementById("ticketfenster");
+    f.style.height = "30px";
+    f.style.overflow = "hidden";
+}
+if (P.get("info") === "kunde") {
+    document.getElementById("ansprechpartner").value = "Benachrichtigung";
+}
+
+// mail = neu | antwort | ohnean | ohneleiste
+function mailFenster(fall) {
+    if (document.getElementById("mailfenster")) {
+        return;
+    }
+    document.getElementById("ticketfenster").className = "dhtmlx_window_inactive";
+    const f = document.createElement("div");
+    f.className = "dhtmlx_window_active";
+    f.id = "mailfenster";
+    const zitat = fall === "antwort"
+        ? "<p>Von: Erika Muster<br>Gesendet: Montag, 7. Dezember 2026 09:14<br>An: Support<br>Betreff: Drucker</p><p>Der Drucker im Empfang druckt nicht mehr.</p>"
+        : "";
+    const chip = fall === "antwort" ? "\"Muster, Erika\" &lt;erika.muster@muster.example&gt;" : "Erika Muster &lt;erika.muster@muster.example&gt;";
+    const an = fall === "ohnean" ? "Empfänger" : "An:";
+    const leiste = fall === "ohneleiste"
+        ? "<div class=\"leiste\"><button type=\"button\">Abschicken</button><button type=\"button\">Datei</button><button type=\"button\">Schließen</button></div>"
+        : "<div class=\"leiste\"><button type=\"button\">Senden</button><button type=\"button\">Anhang hinzufügen</button><button type=\"button\">Verwerfen</button><label><input type=\"checkbox\"> Kopie an mich</label></div>";
+    f.innerHTML =
+        "<div class=\"dhtmlx_wins_title\">Email senden</div>" +
+        "<div class=\"mailform\"><div><div><div>" +
+        "<div class=\"zeile\"><div>" + an + "</div><div class=\"multiValue\"><div class=\"css-1toty66\">" + chip + "</div></div></div>" +
+        "<div class=\"zeile\"><div>Cc:</div><div></div></div>" +
+        "<div class=\"zeile\"><div>Betreff:</div><input type=\"text\" value=\"[#123456] Drucker druckt nicht\"></div>" +
+        "<div><div class=\"ck ck-editor\"><div class=\"ck-editor__main\"><div class=\"ck ck-content ck-editor__editable\" contenteditable=\"true\" id=\"editor\">" +
+        "<p><br></p>" + zitat + "<p>Mit freundlichen Grüßen</p><p>Max Beispiel</p></div></div></div></div>" +
+        leiste + "</div></div></div></div>";
+    document.body.appendChild(f);
+    // Der echte Editor verarbeitet das Einfuegen selbst - hier ein schlichter Ersatz
+    const ed = f.querySelector("#editor");
+    ed.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const html = e.clipboardData ? e.clipboardData.getData("text/html") : "";
+        const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+        document.execCommand(html ? "insertHTML" : "insertText", false, html || text);
+    });
+}
+document.getElementById("mailauf").addEventListener("click", () => mailFenster("neu"));
+
+// Nachbau der Bearbeiter-Auswahl des Ticketsystems (zwei Spalten: verfuegbar /
+// gewaehlt, Klick verschiebt). "Zuweisen" liest daraus die Kollegen und
+// traegt die Auswahl dort wieder ein.
+const LEUTE = ["Andrea Beispiel", "Bernd Muster", "Carla Probe", "Dieter Test", "Erika Muster", "Frank Demo", "Gabi Vorlage", "Hans Entwurf"]
+    .map((n) => ({ name: n, mail: n.toLowerCase().replace(" ", ".") + "@muster.example" }));
+let GEW = ["erika.muster@muster.example"];
+function auswahlBau() {
+    let r = document.querySelector(".ap-floating-choice-list");
+    if (!r) {
+        r = document.createElement("div");
+        r.className = "ap-floating-choice-list";
+        document.body.appendChild(r);
+    }
+    r.textContent = "";
+    const spalte = (cls, leute, klick) => {
+        const s = document.createElement("div");
+        s.className = cls;
+        const cl = document.createElement("div");
+        cl.className = "ap-choice-list";
+        const its = document.createElement("div");
+        its.className = "items";
+        leute.forEach((p) => {
+            const it = document.createElement("div");
+            it.className = "item";
+            const o = document.createElement("div");
+            o.className = "compact one-liner";
+            o.appendChild(document.createTextNode(p.name));
+            o.appendChild(document.createElement("br"));
+            const w = document.createElement("span");
+            w.className = "weak";
+            w.textContent = p.mail;
+            o.appendChild(w);
+            it.appendChild(o);
+            it.addEventListener("click", () => { klick(p); auswahlBau(); });
+            its.appendChild(it);
+        });
+        cl.appendChild(its);
+        s.appendChild(cl);
+        r.appendChild(s);
+    };
+    spalte("available-choices", LEUTE, (p) => { if (GEW.indexOf(p.mail) === -1) { GEW.push(p.mail); } });
+    spalte("selected-choices", LEUTE.filter((p) => GEW.indexOf(p.mail) !== -1), (p) => { GEW = GEW.filter((m) => m !== p.mail); });
+    document.getElementById("bfeld").textContent = LEUTE.filter((p) => GEW.indexOf(p.mail) !== -1).map((p) => p.name).join(", ");
+}
+document.getElementById("bfeld").addEventListener("click", () => setTimeout(auswahlBau, 80));
+document.body.addEventListener("mousedown", (e) => {
+    const r = document.querySelector(".ap-floating-choice-list");
+    if (r && !r.contains(e.target)) {
+        r.remove();
+    }
+});
+if (P.get("mail")) {
+    mailFenster(P.get("mail"));
+}
+</script>
+
+<!-- Reihenfolge wie in background.js (syncTicketContentScripts) -->
+<script src="../../chromium/icons.js"></script>
+<script src="../../chromium/content-vorlagen.js"></script>
+<script src="../../chromium/content-termin.js"></script>
+<script src="../../chromium/content-extras.js"></script>
+<script src="../../chromium/auslastung-modell.js"></script>
+<script src="../../chromium/content-auslastung.js"></script>
+
+<script>
+// ---------------------------------------------------------------- Ablauf und Protokoll
+// klick = termin | m365 | anrede | vorlagen | zuweisen | ninja | fern  (wird nach dem Aufbau ausgefuehrt)
+function knopf(sel, text) {
+    for (const b of document.querySelectorAll(sel)) {
+        if (!text || (b.textContent || "").trim().indexOf(text) !== -1) {
+            return b;
+        }
+    }
+    return null;
+}
+const KLICKS = {
+    termin: () => knopf(".__tt_termin_tbtn"),
+    m365: () => knopf("#__tt_panel button", "Microsoft 365"),
+    anrede: () => knopf(".__anrede_tbtn"),
+    vorlagen: () => knopf(".__vorlagen_tbtn:not(.__anrede_tbtn):not(.__ki_draft_tbtn)"),
+    zuweisen: () => knopf(".__klt_al_tbtn"),
+    ninja: () => knopf(".__klt_ti .__klt_ti_btn", "NinjaOne"),
+    fern: () => knopf(".__klt_ti .__klt_ti_btn", "Fernwartung")
+};
+(P.get("klick") || "").split(",").filter((k) => k).forEach((k, i) => {
+    setTimeout(() => {
+        const b = KLICKS[k] ? KLICKS[k]() : null;
+        if (b) {
+            b.click();
+        } else {
+            KLT_TEST.fehler.push("Testseite: Knopf für klick=" + k + " nicht gefunden");
+        }
+    }, 1500 + i * 900);
+});
+
+function protokoll() {
+    const t = KLT_TEST;
+    const leiste = document.querySelector(".__klt_tb");
+    const chips = Array.from(document.querySelectorAll(".__klt_ti .__klt_ti_btn")).map((b) => (b.getAttribute("aria-label") || b.textContent || "").trim());
+    const ticketKnoepfe = Array.from(document.querySelectorAll(".__tt_tbtn, .__klt_al_tbtn")).map((b) => (b.textContent || "").trim());
+    const mailKnoepfe = Array.from(document.querySelectorAll("#mailfenster .__vorlagen_tbtn")).map((b) => (b.textContent || "").trim());
+    const panel = document.getElementById("__tt_panel");
+    const hinweis = panel ? Array.from(panel.querySelectorAll(".tt-warn")).map((n) => (n.textContent || "").trim()).filter((x) => x).join(" / ") : "";
+    const menu = document.getElementById("__klt_ti_menu");
+    const ed = document.getElementById("editor");
+    document.getElementById("protokoll").textContent = [
+        "Ticket-Leiste: " + (leiste ? "ja" : "nein") + " | Knöpfe: " + ticketKnoepfe.join(", "),
+        "Monitoring-Zeile: " + chips.join(" | "),
+        menu ? "Liste: " + (menu.innerText || "").replace(/\s*\n\s*/g, " · ") : "",
+        document.getElementById("mailfenster") ? "Mail-Knöpfe: " + mailKnoepfe.join(", ") + " | Editor beginnt: " + (ed ? (ed.innerText || "").trim().split("\n")[0] : "") : "",
+        document.querySelector(".klt-al") ? "Zuweisen-Fenster: " + document.querySelectorAll(".klt-al-row").length + " Zeilen | Bearbeiter-Feld: " + document.getElementById("bfeld").textContent : "",
+        panel ? "Termin-Fenster: offen" + (hinweis ? " | Hinweis: " + hinweis : "") : "",
+        "Diagnose: " + (t.diagnose.length ? t.diagnose.join(" || ") : "keine"),
+        "Fehler: " + (t.fehler.length ? t.fehler.join(" || ") : "keine")
+    ].filter((x) => x).join("\n");
+}
+setInterval(protokoll, 500);
+</script>
+</body>
+</html>

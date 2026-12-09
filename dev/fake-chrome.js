@@ -19,7 +19,12 @@ window.chrome = {
         onChanged: { addListener: () => {} }
     },
     runtime: {
-        sendMessage: (m, cb) => { if (cb) { cb(); } },
+        // "Diagnose kopieren" bekommt einen Beispieltext, alles andere bleibt ohne Antwort
+        sendMessage: (m, cb) => {
+            if (cb) {
+                cb(m && m.type === "diagHole" ? { ok: true, text: "klToolbox 0.0.0 – Diagnose (Beispiel aus dem Prüf-Harness)" } : undefined);
+            }
+        },
         getURL: (p) => p,
         getManifest: () => ({ permissions: [], version: "0.0.0" }),
         lastError: null,

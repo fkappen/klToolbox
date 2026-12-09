@@ -2,6 +2,21 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.67.0",
+            "d": "09.12.2026",
+            "p": [
+                "Diagnose kopieren: Neues Klemmbrett-Symbol unten im Popup. Ein Klick legt Version, Anmeldestand und die letzten Meldungen in die Zwischenablage – bei „geht nicht“ einfach ins Ticket oder in den Chat einfügen. Kennwörter, Tokens und Adressen sind nicht enthalten.",
+                "Microsoft 365: Die Anmeldung wird jetzt schon beim Start des Browsers still erneuert – der Hinweis „neu anmelden“ am Morgen sollte damit seltener kommen."
+            ]
+        },
+        {
+            "v": "3.66.0",
+            "d": "09.12.2026",
+            "p": [
+                "Ticket-Leiste ohne passenden Ansprechpartner (z. B. Benachrichtigungs-Mails): Die Liste an „NinjaOne“ und die „Fernwartung“ zeigen dann die Arbeitsplätze des Kunden – zugeordnet allein über die Kundennummer. Erscheint, sobald die Monitoring-API die Geräte liefert."
+            ]
+        },
+        {
             "v": "3.65.3",
             "d": "08.12.2026",
             "p": [

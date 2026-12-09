@@ -1,6 +1,6 @@
 // Version
-// version = "1.21.1"
-// datum   = "2026-12-08"
+// version = "1.22.0"
+// datum   = "2026-12-09"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -348,6 +348,14 @@ function rebuildMenus() {
 chrome.runtime.onInstalled.addListener(rebuildMenus);
 if (chrome.runtime.onStartup) {
     chrome.runtime.onStartup.addListener(rebuildMenus);
+    // Browserstart: Microsoft-Anmeldung gleich still erneuern. Ueber Nacht
+    // laeuft das Token ab - ohne das bekaeme der erste Klick im Ticket
+    // ("Zuweisen", Termin, Monitoring) den Hinweis "neu anmelden" und muesste
+    // auf den Wecker (alle 30 Min.) warten. Ist die Microsoft-Sitzung im
+    // Browser weg, bleibt es wie bisher beim Hinweis.
+    chrome.runtime.onStartup.addListener(() => {
+        m365Voraberneuerung();
+    });
 }
 
 // Modul-Schalter oder eigene Aktionen geaendert -> Menues sofort anpassen
@@ -1402,6 +1410,9 @@ async function m365MerkeFehler(text) {
     await m365StorageSet({
         m365LetzterFehler: text ? { text: String(text).slice(0, 300), zeit: new Date().toISOString() } : null
     });
+    if (text) {
+        diagMerke("Microsoft 365", text);
+    }
 }
 
 function m365RedirectUrl() {
@@ -1907,6 +1918,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         } catch (err) {
             // reauth: die Microsoft-Anmeldung ist abgelaufen - die Ticket-Leiste
             // bietet dann "neu anmelden" statt "Monitoring nicht erreichbar"
+            diagMerke("Monitoring", err && err.message || err);
             sendResponse({ ok: false, error: String(err && err.message || err), reauth: !!(err && err.m365Expired) });
         }
     })();
@@ -2541,11 +2553,160 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
         } catch (err) {
             console.warn("klToolbox M365 (" + msg.type + "):", err);
+            diagMerke("Microsoft 365 (" + String(msg.type).replace(/^m365/, "") + ")", err && err.message || err);
             sendResponse({
                 ok: false,
                 error: (err && err.message) ? err.message : String(err),
                 reauth: !!(err && err.m365Expired)
             });
+        }
+    })();
+    return true;
+});
+
+// ---------------------------------------------------------------- Diagnose
+//
+// "Diagnose kopieren" im Popup: Version, Anmeldestand und die letzten
+// Meldungen als Text fuer die Zwischenablage - damit ein Kollege bei
+// "geht nicht" etwas Belegbares weitergeben kann. Die Meldungen liegen als
+// Ringpuffer in storage.local (kltDiag, hoechstens DIAG_MAX), weil der
+// Hintergrund-Dienst zwischendurch beendet wird. Es steht nur drin, was
+// diagSauber durchlaesst: keine Adressen, keine Links, keine Tokens. Der
+// Puffer wird nicht exportiert (options.js, exportAllSettings).
+const DIAG_MAX = 30;
+let diagKette = Promise.resolve();
+
+function diagSauber(text) {
+    return String(text === null || text === undefined ? "" : text)
+        .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<Adresse>")
+        .replace(/https?:\/\/[^\s"'<>)]+/g, "<Link>")
+        .replace(/[A-Za-z0-9_-]{32,}(\.[A-Za-z0-9_-]{8,})*/g, "<gekürzt>")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 220);
+}
+
+// Gleiche Meldung direkt hintereinander zaehlt hoch statt den Puffer zu fuellen
+function diagMerke(quelle, text) {
+    const neu = { zeit: new Date().toISOString(), quelle: diagSauber(quelle).slice(0, 40), text: diagSauber(text) };
+    if (!neu.text) {
+        return diagKette;
+    }
+    diagKette = diagKette.then(() => new Promise((resolve) => {
+        chrome.storage.local.get({ kltDiag: [] }, (s) => {
+            const liste = Array.isArray(s.kltDiag) ? s.kltDiag : [];
+            const letzter = liste.length > 0 ? liste[liste.length - 1] : null;
+            if (letzter && letzter.quelle === neu.quelle && letzter.text === neu.text) {
+                letzter.zeit = neu.zeit;
+                letzter.anzahl = (Number(letzter.anzahl) || 1) + 1;
+            } else {
+                liste.push(neu);
+            }
+            chrome.storage.local.set({ kltDiag: liste.slice(-DIAG_MAX) }, () => {
+                void chrome.runtime.lastError;
+                resolve();
+            });
+        });
+    })).catch((err) => {
+        console.warn("klToolbox: Diagnose nicht speicherbar:", err);
+    });
+    return diagKette;
+}
+
+async function diagText() {
+    const z = [];
+    const ja = (b) => (b ? "ja" : "nein");
+    const zeit = (wert) => {
+        const d = new Date(wert);
+        return isNaN(d.getTime()) ? "?" : d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    };
+    const ua = String(navigator.userAgent || "");
+    const br = /Edg\/(\d+)/.exec(ua) ? "Edge " + /Edg\/(\d+)/.exec(ua)[1]
+        : (/Firefox\/(\d+)/.exec(ua) ? "Firefox " + /Firefox\/(\d+)/.exec(ua)[1]
+            : (/Chrome\/(\d+)/.exec(ua) ? "Chrome " + /Chrome\/(\d+)/.exec(ua)[1] : "unbekannt"));
+    z.push("klToolbox " + chrome.runtime.getManifest().version + " – Diagnose vom " + zeit(Date.now()) + " Uhr");
+    z.push("Browser: " + br);
+
+    try {
+        const s = await new Promise((resolve) => chrome.storage.local.get({ linkTemplate: "" }, resolve));
+        const origin = ticketOriginFromSettings(s);
+        let zugriff = false;
+        let reg = 0;
+        if (origin) {
+            zugriff = await chrome.permissions.contains({ origins: [origin + "/*"] });
+            reg = (await chrome.scripting.getRegisteredContentScripts({ ids: [TICKET_SCRIPT_ID, TICKET_MAIN_ID] }).catch(() => [])).length;
+        }
+        z.push("Ticketsystem: eingerichtet " + ja(!!origin) + ", Zugriff " + ja(zugriff) + ", Module registriert " + reg + " von 2");
+    } catch (err) {
+        z.push("Ticketsystem: nicht prüfbar (" + diagSauber(err && err.message || err) + ")");
+    }
+
+    try {
+        const st = await m365Status();
+        const auth = (await m365Storage({ m365Auth: null })).m365Auth;
+        let token = "keins";
+        if (auth && auth.expiresAt) {
+            const min = Math.round((Number(auth.expiresAt) - Date.now()) / 60000);
+            token = min > 0 ? "gültig noch " + min + " Min." : "abgelaufen seit " + (-min) + " Min.";
+        }
+        z.push("Microsoft 365: eingerichtet " + ja(st.configured) + ", Zugriff " + ja(st.permission) + ", angemeldet " + ja(st.connected) +
+            ", Anmeldefenster möglich " + ja(st.identity));
+        z.push("  Zugriffstoken: " + token + ", Erneuerung hinterlegt " + ja(!!(auth && auth.refreshToken)) +
+            (st.seit ? ", angemeldet seit " + zeit(st.seit) : ""));
+        z.push("  Berechtigungen: " + (st.tokenScopes || "keine"));
+        if (st.letzterFehler && st.letzterFehler.text) {
+            z.push("  Letzter Fehler (" + zeit(st.letzterFehler.zeit) + "): " + diagSauber(st.letzterFehler.text));
+        }
+    } catch (err) {
+        z.push("Microsoft 365: nicht prüfbar (" + diagSauber(err && err.message || err) + ")");
+    }
+
+    try {
+        const cfg = await tiConfig();
+        if (!cfg) {
+            z.push("Monitoring-API: nicht eingerichtet");
+        } else {
+            const sitz = await tiSitzungLesen();
+            const gueltig = !!(sitz && sitz.basis === cfg.basis && Number(sitz.expiresAt) > Date.now());
+            z.push("Monitoring-API: eingerichtet ja, Zugriff " + ja(await tiZugriff(cfg)) + ", Sitzung " +
+                (gueltig ? "gültig bis " + zeit(Number(sitz.expiresAt)) : "keine"));
+        }
+    } catch (err) {
+        z.push("Monitoring-API: " + diagSauber(err && err.message || err));
+    }
+
+    const alle = await new Promise((resolve) => chrome.storage.local.get(null, resolve));
+    const aus = Object.keys(alle || {}).filter((k) => /^(ft|mod)[A-Z]/.test(k) && alle[k] === false).sort();
+    z.push("Abgeschaltet: " + (aus.length > 0 ? aus.join(", ") : "nichts"));
+
+    const liste = (alle && Array.isArray(alle.kltDiag)) ? alle.kltDiag : [];
+    z.push("");
+    z.push("Letzte Meldungen (" + liste.length + "):");
+    if (liste.length === 0) {
+        z.push("  keine");
+    }
+    for (const e of liste.slice().reverse()) {
+        z.push("  " + zeit(e.zeit) + "  " + diagSauber(e.quelle) + ": " + diagSauber(e.text) + (Number(e.anzahl) > 1 ? " (" + e.anzahl + "×)" : ""));
+    }
+    return z.join("\n");
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || (msg.type !== "diagMeld" && msg.type !== "diagHole")) {
+        return false;
+    }
+    if (msg.type === "diagMeld") {
+        // aus den Ticket-Modulen (klDiag): Selbstpruefung der Seiten-Anker
+        diagMerke(msg.quelle, msg.text);
+        sendResponse({ ok: true });
+        return false;
+    }
+    (async () => {
+        try {
+            await diagKette;
+            sendResponse({ ok: true, text: await diagText() });
+        } catch (err) {
+            sendResponse({ ok: false, error: String(err && err.message || err) });
         }
     })();
     return true;

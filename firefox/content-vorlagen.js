@@ -1,6 +1,6 @@
 // Version
-// version = "1.17.2"
-// datum   = "2026-12-07"
+// version = "1.18.0"
+// datum   = "2026-12-09"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -48,6 +48,28 @@ function klTicketRoot() {
     klTicketRootCache = best || document;
     klTicketRootAt = jetzt;
     return klTicketRootCache;
+}
+
+// ------------------------------------------------------------- Diagnose
+// Global fuer alle Ticket-Module: meldet eine Auffaelligkeit an den
+// Hintergrund-Dienst (Ringpuffer, im Popup ueber "Diagnose kopieren"
+// abrufbar). Je Seite und Text nur einmal. Der Text darf keine Namen,
+// Adressen oder Ticketinhalte enthalten.
+var klDiagGemeldet = {};
+function klDiag(quelle, text) {
+    var k = quelle + "|" + text;
+    if (klDiagGemeldet[k]) {
+        return;
+    }
+    klDiagGemeldet[k] = true;
+    console.warn("klToolbox Diagnose (" + quelle + "): " + text);
+    try {
+        chrome.runtime.sendMessage({ type: "diagMeld", quelle: quelle, text: text }, function () {
+            void chrome.runtime.lastError;
+        });
+    } catch (err) {
+        console.info("klToolbox: Diagnose nicht meldbar:", err);
+    }
 }
 
 // ------------------------------------------------------- "per Du"-Merkliste
@@ -460,6 +482,10 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         }
         if (!root) {
             root = document.body;
+            // Selbstpruefung: im Mail-Fenster muss es die Beschriftung geben
+            if (editor && panelKind === "mail" && mailWindowOpen()) {
+                klDiag("Mail-Fenster", "Beschriftung „An:“ nicht gefunden – Empfänger für die Anrede werden im ganzen Dokument gesucht (Aufbau des Mail-Fensters geändert?)");
+            }
         }
         const re = /^([^<>]{2,60}?)\s*<[^<>\s]+@[^<>\s]+>$/;
         let hits = [];
@@ -1075,8 +1101,48 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         );
     }
 
+    // Selbstpruefung: Aendert das Ticketsystem den Aufbau des Mail-Fensters,
+    // fehlen "Vorlagen" und "Anrede" ohne jede Fehlermeldung. Steht das
+    // Fenster "Email senden" laenger als 6 s ohne erkannte Leiste, geht das
+    // in die Diagnose. Die Suche nach dem Fenstertitel laeuft hoechstens alle
+    // 3 s (sie geht ueber das ganze Dokument).
+    let mailAnkerSeit = 0;
+    let mailAnkerGeprueft = 0;
+    function pruefeMailAnker(toolbars) {
+        const jetzt = Date.now();
+        if (toolbars.length > 0) {
+            mailAnkerSeit = 0;
+            return;
+        }
+        if (jetzt - mailAnkerGeprueft < 3000) {
+            return;
+        }
+        mailAnkerGeprueft = jetzt;
+        if (!mailWindowOpen()) {
+            mailAnkerSeit = 0;
+            return;
+        }
+        if (!mailAnkerSeit) {
+            mailAnkerSeit = jetzt;
+            setTimeout(() => {
+                if (moduleEnabled) {
+                    ensureButtons();
+                }
+            }, 6500);
+            return;
+        }
+        if (jetzt - mailAnkerSeit >= 6000) {
+            klDiag("Mail-Fenster", "Fenster „Email senden“ ist offen, aber die Leiste mit Senden und Verwerfen wurde nicht gefunden – „Vorlagen“ und „Anrede“ fehlen (Aufbau des Mail-Fensters geändert?)");
+        }
+    }
+
     function ensureButtons() {
         const toolbars = findMailToolbars();
+        try {
+            pruefeMailAnker(toolbars);
+        } catch (err) {
+            console.warn("klToolbox: Selbstprüfung Mail-Fenster fehlgeschlagen:", err);
+        }
 
         // Buttons in nicht (mehr) zustaendigen Mail-Leisten entfernen
         // (Eintrags-Buttons __vorlagen_ebtn haben eigene Aufraeum-Logik)

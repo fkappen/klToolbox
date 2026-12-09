@@ -1,6 +1,6 @@
 // Version
-// version = "2.9.0"  (Modul Popup, klToolbox)
-// datum   = "2026-12-04"
+// version = "2.10.0"  (Modul Popup, klToolbox)
+// datum   = "2026-12-09"
 // autor   = "FK"
 //
 // Popup am Extension-Icon: Start-Leiste, Schnellzugriffe (Favicons),
@@ -714,6 +714,48 @@ function setupTools(s) {
     $("resetIncognito").addEventListener("click", (e) => {
         e.preventDefault();
         resetIncognito();
+    });
+    // Diagnose kopieren: der Hintergrund-Dienst stellt den Text zusammen
+    // (Version, Anmeldestand, letzte Meldungen - ohne Tokens und Adressen)
+    const diagBtn = $("diagCopy");
+    const diagTitel = diagBtn.title;
+    const diagSymbol = (name) => {
+        diagBtn.textContent = "";
+        const svg = klIcon(name, 16);
+        if (svg) {
+            diagBtn.appendChild(svg);
+        }
+    };
+    diagSymbol("clipboard-list");
+    chrome.storage.local.get({ kltDiag: [] }, (d) => {
+        const liste = (d && Array.isArray(d.kltDiag)) ? d.kltDiag : [];
+        const frisch = liste.filter((e) => e && Date.now() - Date.parse(e.zeit) < 86400000).length;
+        if (frisch > 0) {
+            diagBtn.classList.add("hat");
+            diagBtn.title = diagTitel + " (" + frisch + (frisch === 1 ? " Meldung" : " Meldungen") + " in den letzten 24 Stunden)";
+        }
+    });
+    diagBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const fehler = (grund) => {
+            console.warn("klToolbox: Diagnose nicht kopierbar:", grund);
+            diagSymbol("triangle-alert");
+            diagBtn.title = "Diagnose nicht kopierbar: " + grund;
+        };
+        chrome.runtime.sendMessage({ type: "diagHole" }, (res) => {
+            if (chrome.runtime.lastError || !res || !res.ok || typeof res.text !== "string") {
+                fehler(chrome.runtime.lastError ? chrome.runtime.lastError.message : ((res && res.error) || "keine Antwort der Erweiterung"));
+                return;
+            }
+            navigator.clipboard.writeText(res.text).then(() => {
+                diagSymbol("check");
+                diagBtn.title = "Diagnose kopiert – jetzt in Ticket, Mail oder Chat einfügen (Strg+V)";
+                setTimeout(() => {
+                    diagSymbol("clipboard-list");
+                    diagBtn.title = diagTitel;
+                }, 2500);
+            }, (err) => fehler(String(err && err.message || err)));
+        });
     });
     $("openOptions").addEventListener("click", (e) => {
         e.preventDefault();
