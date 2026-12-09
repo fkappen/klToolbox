@@ -1,5 +1,5 @@
 // Version
-// version = "1.19.1"  (Modul Ticket-Extras, klToolbox)
+// version = "1.20.0"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-09"
 // autor   = "FK"
 //
@@ -599,7 +599,7 @@
                 r.appendChild(k);
             };
             if (tiHttps(e.fern)) {
-                ib("headset", "Fernwartung starten: " + String(e.text), () => {
+                ib("screenconnect", "Fernwartung starten: " + String(e.text), () => {
                     schliesseTiMenu();
                     tiOeffnen(e.fern);
                 });
@@ -701,7 +701,7 @@
         const f = document.createElement("button");
         f.type = "button";
         f.className = "__klt_ti_fern";
-        klIconText(f, "headset", "", 15);
+        klIconText(f, "screenconnect", "", 15);
         f.title = "Fernwartung starten: " + String(e.text);
         f.setAttribute("aria-label", f.title);
         f.addEventListener("click", () => {
@@ -1117,7 +1117,7 @@
             const g1 = geraete.length === 1 ? geraete[0] : null;
             const zweifel = (typeof ninja.initials === "string" && ninja.initials) || ninja.ambiguous === true;
             let name = "";
-            let icon = "monitor";
+            let icon = "ninjaone";
             let punkt = null;
             let titel = "";
             if (g1) {
@@ -1133,7 +1133,6 @@
                 titel = "RDS-Sitzung des Ansprechpartners auf " + sitzung.host;
             } else if (nZiele > 0) {
                 name = "NinjaOne";
-                icon = "building-2";
                 titel = "Kein Gerät zum Ansprechpartner gefunden – " +
                     (nZiele > 1 ? "Geräte und Kunde in NinjaOne" : "Kunde in NinjaOne öffnen");
             }
@@ -1181,9 +1180,9 @@
                 zusatz.push(tiLeise(art + (zweifel ? (art ? " " : "") + "?" : "")));
             }
             if (nZiele > 1) {
-                zeile.appendChild(tiMenuKnopf("monitor", g.name, info.join("\n"), "", nListe, unsicher, zusatz));
+                zeile.appendChild(tiMenuKnopf("ninjaone", g.name, info.join("\n"), "", nListe, unsicher, zusatz));
             } else {
-                const b = tiKnopf("monitor", g.name, info.join("\n"), g.url);
+                const b = tiKnopf("ninjaone", g.name, info.join("\n"), g.url);
                 for (const z of zusatz) {
                     b.appendChild(z);
                 }
@@ -1196,18 +1195,18 @@
             } else if (ninja.ambiguous === true || (typeof ninja.initials === "string" && ninja.initials)) {
                 zusatz.push(tiLeise("?"));
             }
-            zeile.appendChild(tiMenuKnopf("monitor", geraete.length + " Geräte",
+            zeile.appendChild(tiMenuKnopf("ninjaone", geraete.length + " Geräte",
                 "Geräte des Ansprechpartners anzeigen" + (unsicher ? "\n" + unsicher : ""), "", nListe, unsicher, zusatz));
         } else if (sitzung) {
             const client = tiText(sitzung.clientName);
-            zeile.appendChild(tiMenuKnopf("monitor", client || sitzung.host,
+            zeile.appendChild(tiMenuKnopf("ninjaone", client || sitzung.host,
                 "RDS-Sitzung des Ansprechpartners auf " + sitzung.host, "", nListe, unsicher, client ? [tiLeise(sitzungKurz)] : []));
         } else if (nZiele > 1) {
-            zeile.appendChild(tiMenuKnopf("building-2", "NinjaOne Kunde",
+            zeile.appendChild(tiMenuKnopf("ninjaone", "NinjaOne Kunde",
                 "Kein Gerät zum Ansprechpartner gefunden – Server und Kunde in NinjaOne", "", nListe,
                 "Kein Gerät zum Ansprechpartner gefunden."));
         } else if (orgUrl) {
-            zeile.appendChild(tiKnopf("building-2", "NinjaOne Kunde",
+            zeile.appendChild(tiKnopf("ninjaone", "NinjaOne Kunde",
                 "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", orgUrl));
         }
 
@@ -1242,7 +1241,7 @@
                 : (online === hosts.length ? tiZahl("ok", hosts.length) : tiZahl("warn", online + "/" + hosts.length));
             const aria = "Fernwartung, " + (bekannt ? online + " von " + hosts.length + " Systemen online" : hosts.length + " Systeme");
             if (hosts.length === 1) {
-                zeile.appendChild(tiChip("headset", "Fernwartung", "Fernwartung starten: " + hosts[0].text,
+                zeile.appendChild(tiChip("screenconnect", "Fernwartung", "Fernwartung starten: " + hosts[0].text,
                     { url: hosts[0].fern, zusatz: [zahl], aria: aria }));
             } else if (hosts.length > 1) {
                 const hListe = [];
@@ -1263,7 +1262,7 @@
                         });
                     }
                 }
-                zeile.appendChild(tiChip("headset", "Fernwartung", "Fernwartung zu einem System des Kunden starten", {
+                zeile.appendChild(tiChip("screenconnect", "Fernwartung", "Fernwartung zu einem System des Kunden starten", {
                     liste: hListe,
                     zusatz: [zahl],
                     aria: aria,
@@ -1272,9 +1271,9 @@
                 }));
             }
         } else if (fListe.length === 1) {
-            zeile.appendChild(tiKnopf("headset", "Fernwartung", fListe[0].titel, fListe[0].url));
+            zeile.appendChild(tiKnopf("screenconnect", "Fernwartung", fListe[0].titel, fListe[0].url));
         } else if (fListe.length > 1) {
-            zeile.appendChild(tiMenuKnopf("headset", "Fernwartung",
+            zeile.appendChild(tiMenuKnopf("screenconnect", "Fernwartung",
                 "Fernwartung zu einem System des Kunden starten", "", fListe, ""));
         }
 

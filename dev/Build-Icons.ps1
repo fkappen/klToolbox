@@ -4,8 +4,8 @@ param(
 )
 
 #Version
-$version = "1.1.0"
-$datum = "2026-12-04"
+$version = "1.2.0"
+$datum = "2026-12-09"
 $autor = "Felix Kappen"
 
 # Erzeugt chromium/icons.js: Lucide-Icons (ISC) als Inline-SVG-Inhalt.
@@ -43,9 +43,21 @@ try {
         "euro" = "Euro"; "credit-card" = "Karte"; "box" = "Paket"; "bot" = "KI"
     }
 
-    $namen = @($funktion + @($auswahl.Keys) | Select-Object -Unique | Sort-Object)
+    # Eigene Zeichnungen im Lucide-Strichstil (kein Download): Erkennungszeichen fuer
+    # die Knoepfe der Ticket-Leiste. Bewusst KEINE Original-Logos der Hersteller.
+    $eigene = [ordered]@{
+        "ninjaone"      = '<rect width="18" height="18" x="3" y="3" rx="4"/><path d="M8.5 16.5v-8"/><path d="M8.5 12a3.5 3.5 0 0 1 7 0v4.5"/>'
+        "screenconnect" = '<rect width="12" height="12" x="3" y="3" rx="2.5"/><rect width="12" height="12" x="9" y="9" rx="2.5"/>'
+    }
+
+    $namen = @($funktion + @($auswahl.Keys) + @($eigene.Keys) | Select-Object -Unique | Sort-Object)
     $zeilen = New-Object System.Collections.Generic.List[string]
     foreach ($n in $namen) {
+        if ($eigene.Contains($n)) {
+            $zeilen.Add("    ""$n"": '$($eigene[$n])'")
+            Write-Host "ok  $n (eigene Zeichnung)"
+            continue
+        }
         $url = "https://unpkg.com/lucide-static@$LucideVersion/icons/$n.svg"
         $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 30
         $m = [regex]::Match([string]$r.Content, '(?s)<svg[^>]*>(.*)</svg>')
@@ -69,13 +81,15 @@ try {
     $nl = "`n"
     $text = @(
         "// Version",
-        "// version = ""1.1.0""  (Modul Icons, klToolbox)",
+        "// version = ""1.3.0""  (Modul Icons, klToolbox)",
         "// datum   = ""$datum""",
         "// autor   = ""FK""",
         "//",
         "// Lucide-Icons (https://lucide.dev, ISC-Lizenz), Stand lucide-static $LucideVersion.",
         "// Nur der Inhalt des <svg>-Elements; klIcon() baut daraus ein Inline-SVG",
         "// (2 px Strich, currentColor). Kein CDN, kein Icon-Font.",
+        "// Dazu zwei eigene Zeichnungen im selben Strichstil (ninjaone, screenconnect):",
+        "// Erkennungszeichen fuer die Knoepfe der Ticket-Leiste, keine Original-Logos.",
         "// ERZEUGT - nicht von Hand aendern (Generator: Build-Icons.ps1).",
         "",
         "var KL_ICONS = {",
