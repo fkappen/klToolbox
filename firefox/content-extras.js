@@ -1,5 +1,5 @@
 // Version
-// version = "1.20.1"  (Modul Ticket-Extras, klToolbox)
+// version = "1.21.0"  (Modul Ticket-Extras, klToolbox)
 // datum   = "2026-12-11"
 // autor   = "FK"
 //
@@ -967,6 +967,16 @@
         return z;
     }
 
+    // Kunde in einem System nicht gefunden (Wunsch 2026-12-11): sichtbar,
+    // aber zurueckhaltend und ohne Ziel. Eigene Klasse - "__klt_ti_aus"
+    // bleibt den Hinweisen vorbehalten, an denen die Abfrage-Wache haengt.
+    function tiFehlt(v2, icon, text, titel) {
+        if (v2) {
+            return tiChip(icon, text, titel, { klasse: "__klt_ti_fehlt", zusatz: [tiZahl("neutral", "fehlt")], aria: text + ", Kunde nicht gefunden" });
+        }
+        return tiKnopf(icon, text + " fehlt", titel, "", "__klt_ti_fehlt");
+    }
+
     function tiText(wert) {
         return typeof wert === "string" ? wert : "";
     }
@@ -1113,6 +1123,9 @@
             nListe.push({ icon: "building-2", text: "Kunde in NinjaOne", titel: "Geräteübersicht des Kunden", url: orgUrl });
         }
         const nZiele = tiZiele(nListe);
+        // die API meldet den Kunden ohne Organisation: in NinjaOne nicht angelegt
+        const ninjaFehlt = ninja.status === "ok" && !ninja.org && nZiele === 0 && !sitzung;
+        const ninjaFehltTitel = "Kunde nicht in NinjaOne gefunden (keine Organisation mit dieser Kundennummer).";
         if (v2) {
             const g1 = geraete.length === 1 ? geraete[0] : null;
             const zweifel = (typeof ninja.initials === "string" && ninja.initials) || ninja.ambiguous === true;
@@ -1161,6 +1174,8 @@
                     o.url = einzel ? einzel.url : "";
                 }
                 zeile.appendChild(tiChip(icon, name, [titel, unsicher].filter((x) => x).join("\n"), o));
+            } else if (ninjaFehlt) {
+                zeile.appendChild(tiFehlt(true, "ninjaone", "NinjaOne", ninjaFehltTitel));
             }
         } else if (geraete.length === 1) {
             const g = geraete[0];
@@ -1208,6 +1223,8 @@
         } else if (orgUrl) {
             zeile.appendChild(tiKnopf("ninjaone", "NinjaOne Kunde",
                 "Kein Gerät zum Ansprechpartner gefunden – Kunde in NinjaOne öffnen", orgUrl));
+        } else if (ninjaFehlt) {
+            zeile.appendChild(tiFehlt(false, "ninjaone", "NinjaOne", ninjaFehltTitel));
         }
 
         // --- Fernwartung: eigener Knopf mit allen Systemen, zu denen die API
@@ -1282,6 +1299,8 @@
         zeile.dataset.cipp = (tiText(cipp.status) || "fehlt in der Antwort") + (cipp.pending === true ? " (pending)" : "") +
             (tiText(cipp.note) ? ": " + cipp.note : "");
         const tenant = (cipp.status === "ok" && cipp.tenant && tiHttps(cipp.tenant.url)) ? cipp.tenant : null;
+        const cippFehlt = cipp.status === "ok" && !cipp.tenant && cipp.pending !== true;
+        const cippFehltTitel = tiText(cipp.note) || "Kunde nicht in CIPP gefunden (kein Tenant mit dieser Kundennummer).";
         if (v2) {
             if (tenant) {
                 const u = (cipp.user && tiHttps(cipp.user.url)) ? cipp.user : null;
@@ -1306,6 +1325,8 @@
             } else if (cipp.status === "error") {
                 zeile.appendChild(tiChip("cloud", "CIPP nicht abrufbar",
                     tiText(cipp.note) || "Die Monitoring-API erreicht CIPP gerade nicht.", { klasse: "__klt_ti_aus" }));
+            } else if (cippFehlt) {
+                zeile.appendChild(tiFehlt(true, "cloud", "CIPP", cippFehltTitel));
             }
         } else if (tenant) {
             const u = (cipp.user && tiHttps(cipp.user.url)) ? cipp.user : null;
@@ -1325,6 +1346,8 @@
         } else if (cipp.status === "error") {
             zeile.appendChild(tiKnopf("cloud", "CIPP nicht abrufbar",
                 tiText(cipp.note) || "Die Monitoring-API erreicht CIPP gerade nicht.", "", "__klt_ti_aus"));
+        } else if (cippFehlt) {
+            zeile.appendChild(tiFehlt(false, "cloud", "CIPP", cippFehltTitel));
         }
 
         // --- Monitoring (PRTG): Fehler-Sensoren, Geraete mit Zustand, Kunde je System ---
@@ -1405,7 +1428,13 @@
         const pZiele = tiZiele(pListe);
         const pStand = tiZeit(prtg.devicesStand);
         const pFuss = [tiText(prtg.devicesNote), pGeraete.length > 0 && pStand ? "Gerätestand " + pStand : ""].filter((x) => x).join(" · ");
-        if (v2) {
+        // weder Fehler noch Geraete noch ein Link auf den Kunden: im Monitoring
+        // gibt es zu dieser Kundennummer nichts - nicht als "OK" ausgeben
+        const prtgFehlt = prtg.status === "ok" && fehler === 0 && items.length === 0 && links.length === 0 && !prtgKunde && pGeraete.length === 0;
+        if (prtgFehlt) {
+            zeile.appendChild(tiFehlt(v2, "activity", "PRTG",
+                "Kunde nicht in PRTG gefunden (keine Gruppe oder Probe mit dieser Kundennummer)."));
+        } else if (v2) {
             if (prtg.status === "ok" && isFinite(fehler) && fehler >= 0) {
                 // Warnungen: Summe der Sensoren je Geraet; liefert die API
                 // keine Zahl, zaehlen die Geraete im Zustand Warnung
@@ -1440,8 +1469,7 @@
                 const titel = fehler > 0
                     ? items.map((i) => [i.geraet, i.sensor, i.text, i.seit ? "seit " + i.seit : ""]
                         .filter((x) => typeof x === "string" && x).join(" · ")).filter((x) => x).join("\n")
-                    : "Kein Sensor dieses Kunden im Zustand Fehler" + (nW > 0 ? "; " + klar + "." : ".") +
-                        " Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.";
+                    : "Kein Sensor dieses Kunden im Zustand Fehler" + (nW > 0 ? "; " + klar + "." : ".");
                 const o = { zusatz: [zahl], aria: "PRTG, " + klar };
                 if (pZiele > 1) {
                     o.liste = liste;
@@ -1466,8 +1494,7 @@
             }
         } else if (prtg.status === "ok" && fehler === 0) {
             const titel = "Kein Sensor dieses Kunden im Zustand Fehler" + (nWarn > 0 ? "; " + nWarn + " Gerät(e) mit Warnung." : ".") +
-                (pGeraete.length > 0 ? "" : " Warnungen und pausierte Sensoren sind nicht enthalten;") +
-                " Kunden ohne Kundennummer im Monitoring erscheinen ebenfalls so.";
+                (pGeraete.length > 0 ? "" : " Warnungen und pausierte Sensoren sind nicht enthalten.");
             const text = nWarn > 0 ? "PRTG: " + nWarn + (nWarn === 1 ? " Warnung" : " Warnungen") : "PRTG ok";
             const icon = nWarn > 0 ? "triangle-alert" : "shield-check";
             const klasse = nWarn > 0 ? "__klt_ti_warn" : "__klt_ti_gut";

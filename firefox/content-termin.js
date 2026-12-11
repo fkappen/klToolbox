@@ -1,6 +1,6 @@
 // Version
-// version = "1.28.1"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-12-08"
+// version = "1.28.2"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-11"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -749,6 +749,11 @@
 
     let badgeTicketNr = "";
     let badgeCreatedAt = null;
+    // true = Alter stammt aus der Ticketliste (Spalte "Erstellt am"), weil
+    // das Ticket keinen sichtbaren Eintrag hat (Meldung 2026-12-11)
+    let badgeAusListe = false;
+    // Ticketnummer -> Erstelldatum, gefuellt beim Durchlauf der Ticketliste
+    const listeErstellt = new Map();
     let badgeNachfassTimer = null;
     let badgeNachfassRest = 40;
 
@@ -1076,7 +1081,8 @@
               badgeCreatedAt.toLocaleString("de-DE") +
               (ende ? ", erledigt " + ende.toLocaleString("de-DE") : "") + ")"
             : wartezeitTitel(ms, statusText, prio, badgeCreatedAt.toLocaleString("de-DE")) +
-              " (Basis: ältester sichtbarer Eintrag)";
+              (badgeAusListe ? " (Basis: Spalte „Erstellt am“ der Ticketliste – das Ticket hat keinen sichtbaren Eintrag)"
+                  : " (Basis: ältester sichtbarer Eintrag)");
         // NUR bei tatsaechlicher Aenderung schreiben! Jede DOM-Aenderung feuert
         // den MutationObserver - bedingungsloses Schreiben erzeugt eine
         // Endlosschleife (Badge -> Observer -> Badge -> ...), die den Tab
@@ -1194,6 +1200,14 @@
                 if (isNaN(created.getTime())) {
                     warnUnparsedDate(zellText);
                     continue;
+                }
+                // fuer das Alter im Ticket merken (Tickets ohne Eintrag)
+                const nrListe = /(\d{4,10})\s*$/.exec(tds[colId].textContent || "");
+                if (nrListe) {
+                    if (listeErstellt.size > 3000) {
+                        listeErstellt.clear();
+                    }
+                    listeErstellt.set(nrListe[1], created);
                 }
                 const prio = colPrio >= 0 ? (tds[colPrio].textContent || "") : "";
                 const statusText = colStatus >= 0 ? (tds[colStatus].textContent || "") : "";
@@ -1314,6 +1328,13 @@
         // Bei jedem Aufruf neu aus dem DOM lesen - Eintraege koennen nachladen,
         // wodurch ein noch aelterer Zeitstempel sichtbar werden kann.
         badgeCreatedAt = findOldestEntryDate();
+        // Ticket ohne sichtbaren Eintrag (z. B. ohne Text angelegt): das
+        // Erstelldatum aus der Ticketliste nehmen, wenn die Zeile dort steht
+        badgeAusListe = false;
+        if (!badgeCreatedAt && listeErstellt.has(nr)) {
+            badgeCreatedAt = listeErstellt.get(nr);
+            badgeAusListe = true;
+        }
         renderWaitBadge();
         // Nach einem Ticketwechsel laden die Eintraege nach. Der allgemeine
         // Seitenscan laeuft hoechstens alle 1,2 s - das Alter kam dadurch als

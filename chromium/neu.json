@@ -2,6 +2,20 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.68.1",
+            "d": "11.12.2026",
+            "p": [
+                "Wartezeit im Ticket: Hat ein Ticket keinen sichtbaren Eintrag (z. B. ohne Text angelegt), kommt das Alter jetzt aus der Spalte „Erstellt am“ der Ticketliste. Bisher blieb die Stelle leer."
+            ]
+        },
+        {
+            "v": "3.68.0",
+            "d": "11.12.2026",
+            "p": [
+                "Ticket-Leiste: Gibt es den Kunden in NinjaOne, CIPP oder PRTG nicht, steht das jetzt als grauer Chip „fehlt“ in der Leiste. Bisher blieb der Chip weg, und PRTG zeigte fälschlich „OK“."
+            ]
+        },
+        {
             "v": "3.67.1",
             "d": "11.12.2026",
             "p": [

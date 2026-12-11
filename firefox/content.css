@@ -622,6 +622,8 @@ tr.__klt_cursor > td:first-child {
 .__klt_ti .__klt_ti_btn.__klt_ti_fehler .klt-ico { color: #c0392b; }
 .__klt_ti .__klt_ti_btn.__klt_ti_gut .klt-ico { color: #2e9e5b; }
 .__klt_ti .__klt_ti_btn.__klt_ti_warn .klt-ico:not(.__klt_ti_pfeil) { color: #d9922b; }
+.__klt_ti .__klt_ti_btn.__klt_ti_fehlt,
+.__klt_ti .__klt_ti_btn.__klt_ti_fehlt .klt-ico,
 .__klt_ti .__klt_ti_btn.__klt_ti_aus,
 .__klt_ti .__klt_ti_btn.__klt_ti_aus .klt-ico { color: #7a858f; font-weight: 400; }
 .__klt_ti_punkt.z-down { background: #c0392b; }
@@ -774,8 +776,9 @@ html.klt-tbv2 .ap-toolbar--fullscreen-at-top > div:first-child > div:first-child
 .__klt_tb .__klt_ti_punkt { background: var(--tb-muted); }
 .__klt_tb .__klt_ti_punkt.an { background: var(--tb-ok); }
 .__klt_tb .__klt_ti_leise { color: var(--tb-muted); font-weight: 400; }
-.__klt_tb .__klt_ti_btn.__klt_ti_aus { color: var(--tb-muted) !important; font-weight: 400 !important; }
-.__klt_tb .__klt_ti_btn.__klt_ti_aus .klt-ico { color: var(--tb-muted); }
+.__klt_tb .__klt_ti_btn.__klt_ti_aus, .__klt_tb .__klt_ti_btn.__klt_ti_fehlt { color: var(--tb-muted) !important; font-weight: 400 !important; }
+.__klt_tb .__klt_ti_btn.__klt_ti_aus .klt-ico, .__klt_tb .__klt_ti_btn.__klt_ti_fehlt .klt-ico { color: var(--tb-muted); }
+.__klt_tb .__klt_ti_btn.__klt_ti_fehlt .__klt_tb_zahl { color: var(--tb-muted); font-weight: 400; }
 .__klt_tb_zahl {
     display: inline-flex;
     align-items: center;

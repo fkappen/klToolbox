@@ -96,7 +96,7 @@
     }
 
     // ------------------------------------------------------------ Monitoring
-    // info = ansprechpartner | kunde | reauth | fehler | wackelt | aus
+    // info = ansprechpartner | kunde | ohne | reauth | fehler | wackelt | stumm | aus
     const info = P.get("info") || "ansprechpartner";
     const geraet = (n, an, extra) => Object.assign({ name: n, online: an, lastContact: "2026-12-09T08:00:00", url: "https://rmm.example/d/" + n, remoteUrl: "https://fern.example/" + n }, extra || {});
     let tiAnfragen = 0;
@@ -113,6 +113,14 @@
         }
         if (info === "fehler") {
             return { ok: false, error: "Monitoring-API antwortet nicht (Zeitlimit)." };
+        }
+        if (info === "ohne") {
+            // Kunde in keinem der Systeme angelegt
+            return { ok: true, data: { ref: "10001", contact: "Erika Muster",
+                ninja: { status: "ok", org: null, servers: [], clients: [], devices: [], initials: "", ambiguous: false, note: "Kunde nicht in NinjaOne" },
+                rds: { status: "off", session: null, stand: "", alt: false, note: "" },
+                cipp: { status: "ok", tenant: null, user: null, pending: false, note: "Kunde nicht in CIPP (kein Tenant mit dieser Kundennummer)" },
+                prtg: { status: "ok", url: "", system: "", links: [], fehler: 0, items: [], devices: [], devicesStand: "", devicesNote: "" } } };
         }
         const kunde = info === "kunde";
         return {
