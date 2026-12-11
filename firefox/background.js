@@ -1,6 +1,6 @@
 // Version
-// version = "1.22.1"
-// datum   = "2026-12-09"
+// version = "1.22.2"
+// datum   = "2026-12-11"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -1452,6 +1452,12 @@ function m365LaunchAuth(url, interactive) {
             reject(new Error("Die identity-API steht in diesem Browser nicht zur Verfügung."));
             return;
         }
+        if (interactive !== true) {
+            // Die stille Anmeldung hat kein eigenes Zeitlimit. Bleibt sie
+            // haengen, bekaeme jede wartende Abfrage (Monitoring, Kalender)
+            // nie eine Antwort - nach 20 s gilt sie als gescheitert.
+            setTimeout(() => reject(new Error("Stille Anmeldung ohne Antwort (Zeitlimit 20 s).")), 20000);
+        }
         try {
             const ret = chrome.identity.launchWebAuthFlow({ url: url, interactive: interactive === true }, (redirect) => {
                 if (chrome.runtime.lastError) {
@@ -1903,6 +1909,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || (msg.type !== "ticketInfo" && msg.type !== "ticketInfoTest")) {
         return false;
     }
+    const tiStart = Date.now();
+    const tiDauer = (ausgang) => {
+        const sek = Math.round((Date.now() - tiStart) / 1000);
+        if (sek >= 10) {
+            diagMerke("Monitoring", "Abfrage brauchte " + sek + " s (" + ausgang + ")");
+        }
+    };
     (async () => {
         try {
             if (msg.type === "ticketInfoTest") {
@@ -1919,11 +1932,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 return;
             }
             const r = await tiHolen(String(msg.ref || "").trim(), String(msg.contact || "").trim().slice(0, 120), msg.erneut === true);
+            tiDauer("mit Antwort");
             sendResponse(r.aus ? { ok: false, aus: true } : { ok: true, data: r.data });
         } catch (err) {
             // reauth: die Microsoft-Anmeldung ist abgelaufen - die Ticket-Leiste
             // bietet dann "neu anmelden" statt "Monitoring nicht erreichbar"
             diagMerke("Monitoring", err && err.message || err);
+            tiDauer("mit Fehler");
             sendResponse({ ok: false, error: String(err && err.message || err), reauth: !!(err && err.m365Expired) });
         }
     })();

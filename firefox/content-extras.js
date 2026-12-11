@@ -1,6 +1,6 @@
 // Version
-// version = "1.20.0"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-09"
+// version = "1.20.1"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-11"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -1902,13 +1902,23 @@
         // die Anzeige bleibt stehen, bis die neue Antwort da ist
         const gleicherKunde = (zeile.dataset.stand || "").split("|")[0] === kunde;
         zeile.dataset.stand = stand;
+        // Jeder Durchlauf bekommt eine eigene Kennung: Antworten und Zeitgeber
+        // eines FRUEHEREN Durchlaufs zum selben Kunden und Ansprechpartner
+        // (z. B. vor der Neuanmeldung gestartet) duerfen die Anzeige des
+        // aktuellen nicht mehr ueberschreiben (Meldung 2026-12-11).
+        const lauf = String(Date.now()) + "-" + String(Math.random()).slice(2, 8);
+        zeile.dataset.lauf = lauf;
+        const aktuell = () => zeile.isConnected && zeile.dataset.stand === stand && zeile.dataset.lauf === lauf;
+        // Steht in der Zeile nichts oder nur ein Hinweis-Knopf (auch
+        // "Wird geprüft…"), darf eine ausbleibende Antwort gemeldet werden
+        const nurHinweis = () => zeile.childNodes.length === 0 || !!zeile.querySelector(".__klt_ti_aus");
         if (!gleicherKunde) {
             zeile.textContent = "";
             zeile.hidden = true;
         }
         // eine offene Liste nicht unter der Maus wegziehen: warten, bis sie zu ist
         const zeigeWennFrei = (data, n) => {
-            if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+            if (!aktuell()) {
                 return;
             }
             if (n > 0 && zeile.childNodes.length > 0 && document.getElementById("__klt_ti_menu")) {
@@ -1921,9 +1931,12 @@
         // (Benutzerliste des Kunden wird dort gerade erst geladen)
         // sichtbarer Hinweis statt leerer Leiste (Wunsch 2026-12-04); Klick
         // fragt erneut (Fehler merkt der Hintergrund-Dienst eine Minute)
-        const melde = (grund, reauth) => {
-            if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+        const melde = (grund, reauth, seite) => {
+            if (!aktuell()) {
                 return;
+            }
+            if (seite) {
+                klDiag("Monitoring (Seite)", String(grund).slice(0, 200));
             }
             console.info("klToolbox: Monitoring-Daten nicht verfügbar:", grund);
             zeile.textContent = "";
@@ -1980,7 +1993,7 @@
                 h.disabled = true;
                 klIconText(h, "refresh-cw", "Wird geprüft…");
                 setTimeout(() => {
-                    if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+                    if (!aktuell()) {
                         return;
                     }
                     // Kunde bleibt im Merker: so bleibt der Knopf stehen, bis die Antwort da ist
@@ -2009,8 +2022,8 @@
             // Anmeldung), darf die Leiste nicht still leer bleiben
             let da = false;
             const wache = setTimeout(() => {
-                if (!da && zeile.childNodes.length === 0) {
-                    melde("Keine Antwort der Erweiterung nach 20 Sekunden.");
+                if (!da && nurHinweis()) {
+                    melde("Keine Antwort der Erweiterung nach 20 Sekunden.", false, true);
                 }
             }, 20000);
             const erneut = zeile.dataset.erneut === "1";
@@ -2019,12 +2032,12 @@
                 da = true;
                 clearTimeout(wache);
                 if (chrome.runtime.lastError) {
-                    if (zeile.childNodes.length === 0) {
-                        melde("Die Erweiterung hat nicht geantwortet: " + String(chrome.runtime.lastError.message || ""));
+                    if (nurHinweis()) {
+                        melde("Die Erweiterung hat nicht geantwortet: " + String(chrome.runtime.lastError.message || ""), false, true);
                     }
                     return;
                 }
-                if (!zeile.isConnected || zeile.dataset.stand !== stand) {
+                if (!aktuell()) {
                     return;
                 }
                 if (!res || !res.ok || !res.data) {
@@ -2037,7 +2050,7 @@
                 zeigeWennFrei(res.data, 40);
                 if (rest > 0 && res.data.cipp && res.data.cipp.pending === true) {
                     setTimeout(() => {
-                        if (zeile.isConnected && zeile.dataset.stand === stand) {
+                        if (aktuell()) {
                             frage(rest - 1);
                         }
                     }, rest > 1 ? 2000 : 5000);

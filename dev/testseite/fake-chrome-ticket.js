@@ -197,6 +197,10 @@
                 liefere(undefined, "Could not establish connection. Receiving end does not exist.");
                 return;
             }
+            // info=stumm: die Monitoring-Abfrage bleibt ohne Antwort
+            if (P.get("info") === "stumm" && m && m.type === "ticketInfo") {
+                return;
+            }
             if (m && m.type === "vornamen") {
                 const fertig = () => liefere({ ok: true, daten: vornamen });
                 if (vornamen) {

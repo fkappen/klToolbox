@@ -2,6 +2,13 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.67.1",
+            "d": "11.12.2026",
+            "p": [
+                "Ticket-Leiste: Bleibt die Monitoring-Abfrage ohne Antwort, meldet die Leiste das jetzt immer (bisher konnte „Wird geprüft…“ stehen bleiben) und der Grund steht in „Diagnose kopieren“."
+            ]
+        },
+        {
             "v": "3.67.0",
             "d": "09.12.2026",
             "p": [
