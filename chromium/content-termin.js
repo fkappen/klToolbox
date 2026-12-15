@@ -1,6 +1,6 @@
 // Version
-// version = "1.28.2"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-12-11"
+// version = "1.28.3"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-15"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -197,16 +197,9 @@
     }
 
     // TicketNR: <li>123456<button><i class="... ap-icon-arrow-join"></i></button></li>
+    // Die Suche steht zentral in content-vorlagen.js (klTicketNr).
     function extractTicketNr() {
-        for (const li of klTicketRoot().querySelectorAll("li")) {
-            if (li.querySelector("i.ap-icon-arrow-join")) {
-                const m = (li.textContent || "").trim().match(/^(\d{4,10})/);
-                if (m) {
-                    return m[1];
-                }
-            }
-        }
-        return "";
+        return klTicketNr();
     }
 
     // Bezeichnung: Input-Feld (Selektor in den Optionen anpassbar)

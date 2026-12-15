@@ -1,6 +1,6 @@
 // Version
-// version = "1.21.0"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-11"
+// version = "1.21.1"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-15"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -3054,15 +3054,7 @@
             return;
         }
         const tb = ticketToolbar();
-        let nr = false;
-        if (tb) {
-            for (const li of klTicketRoot().querySelectorAll("li")) {
-                if (li.querySelector("i.ap-icon-arrow-join") && /^\d{4,10}/.test((li.textContent || "").trim())) {
-                    nr = true;
-                    break;
-                }
-            }
-        }
+        const nr = !!tb && klTicketNr() !== "";
         if (tb && nr) {
             ankerSeit = 0;
             return;

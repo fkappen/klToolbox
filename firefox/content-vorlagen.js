@@ -1,6 +1,6 @@
 // Version
-// version = "1.18.0"
-// datum   = "2026-12-09"
+// version = "1.19.0"
+// datum   = "2026-12-15"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -48,6 +48,47 @@ function klTicketRoot() {
     klTicketRootCache = best || document;
     klTicketRootAt = jetzt;
     return klTicketRootCache;
+}
+
+// Ticketnummer des aktiven Ticketfensters, "" wenn keine lesbar ist. Global
+// fuer alle Ticket-Module. Drei Wege, der sicherste zuerst:
+//  1) <li>123456 ... <i class="ap-icon-arrow-join"></i></li> (Knopf
+//     "Tickets zusammenfuehren" neben der Nummer)
+//  2) derselbe <li> ohne diesen Knopf, erkannt am Kopier-Knopf
+//     (ap-icon-page-copy) - der eigene Text ist dann genau die Nummer
+//  3) der Fenstertitel "Ticket #123456 - ..."
+// Weg 2 und 3 seit 2026-12-15: der Zusammenfuehren-Knopf fehlte in einem
+// Ticket, Termin und Bestaetigung blieben dadurch ohne Nummer.
+function klTicketNr() {
+    var root = klTicketRoot();
+    var lis = root.querySelectorAll("li");
+    var i, m;
+    for (i = 0; i < lis.length; i++) {
+        if (lis[i].querySelector("i.ap-icon-arrow-join")) {
+            m = (lis[i].textContent || "").trim().match(/^(\d{4,10})/);
+            if (m) {
+                return m[1];
+            }
+        }
+    }
+    for (i = 0; i < lis.length; i++) {
+        if (lis[i].querySelector("i.ap-icon-page-copy")) {
+            m = (lis[i].textContent || "").trim().match(/^(\d{4,10})$/);
+            if (m) {
+                klDiag("Ticketsystem", "Ticketnummer ohne den Knopf „Zusammenführen“ gelesen (Kopier-Knopf als Anker).");
+                return m[1];
+            }
+        }
+    }
+    if (root !== document) {
+        var titel = root.querySelector(".dhtmlx_wins_title");
+        m = titel ? (titel.textContent || "").trim().match(/^Ticket #(\d{4,10})(?!\d)/) : null;
+        if (m) {
+            klDiag("Ticketsystem", "Ticketnummer nur über den Fenstertitel gelesen (Anker neben der Nummer fehlt).");
+            return m[1];
+        }
+    }
+    return "";
 }
 
 // ------------------------------------------------------------- Diagnose

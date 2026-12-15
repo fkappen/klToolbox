@@ -2,6 +2,13 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.68.2",
+            "d": "15.12.2026",
+            "p": [
+                "Termin aus Ticket: Die Ticketnummer wird jetzt auch gefunden, wenn im Ticket der Knopf „Zusammenführen“ neben der Nummer fehlt. Bisher blieben dann TicketNR und E-Mail im Termin-Fenster leer."
+            ]
+        },
+        {
             "v": "3.68.1",
             "d": "11.12.2026",
             "p": [

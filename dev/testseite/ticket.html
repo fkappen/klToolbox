@@ -67,12 +67,23 @@
 const P = new URLSearchParams(location.search);
 document.getElementById("ticketfenster").style.width = (P.get("w") || "1200") + "px";
 
-// ticket = ok | ohneleiste | ohnenr | geparkt
+// ticket = ok | ohneleiste | ohnenr | ohnejoin | nurtitel | geparkt
 const ticketFall = P.get("ticket") || "ok";
 if (ticketFall === "ohneleiste") {
     document.getElementById("ticketleiste").className = "toolbar-neu";
 }
 if (ticketFall === "ohnenr") {
+    // weder Anker neben der Nummer noch eine brauchbare Nummer im
+    // Fenstertitel (zu kurz - als Ticketfenster gilt es weiterhin)
+    document.querySelector("#ticketnr i").className = "ap-icon ap-icon-link-neu";
+    document.getElementById("tickettitel").textContent = "Ticket #12 - Drucker druckt nicht";
+}
+if (ticketFall === "ohnejoin") {
+    // Knopf "Zusammenfuehren" fehlt, Kopier-Knopf ist da
+    document.querySelector("#ticketnr i").className = "ap-icon ap-icon-page-copy";
+}
+if (ticketFall === "nurtitel") {
+    // kein Anker neben der Nummer: sie kommt aus dem Fenstertitel
     document.querySelector("#ticketnr i").className = "ap-icon ap-icon-link-neu";
 }
 if (ticketFall === "geparkt") {
