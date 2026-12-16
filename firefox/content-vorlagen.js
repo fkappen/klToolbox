@@ -1,6 +1,6 @@
 // Version
-// version = "1.19.0"
-// datum   = "2026-12-15"
+// version = "1.21.0"
+// datum   = "2026-12-16"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -932,6 +932,25 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         showHint("Kein Eingabefeld erkannt - bitte in das Textfeld klicken.");
     }
 
+    // Fuer andere Ticket-Module (content-slots.js): Text an der letzten
+    // Cursor-Position dieses Mail-Editors einfuegen, sonst am Anfang. Eine
+    // Markierung wird NICHT ersetzt. bau(du) liefert den Text, du = true bei
+    // einem Per-Du-Empfaenger. link = Adresse, die als Link eingefuegt wird,
+    // wenn sie allein in einer Zeile steht. false = der Editor ist nicht mehr da.
+    let klickbarerLink = "";
+    window.klMailEinfuegen = function (editor, bau, link) {
+        if (!editor || !editor.isConnected) {
+            return false;
+        }
+        klickbarerLink = link || "";
+        panelEditor = editor;
+        if (lastRange && editor.contains(lastRange.startContainer)) {
+            lastRange.collapse(false);
+        }
+        insertTemplate(bau(!!duVorname(editor)));
+        return true;
+    };
+
     // Sichtbarer Textinhalt als Laengen-Messwert fuer die Einfuege-Verifikation
     function contentLength(el) {
         return (el.innerText || el.textContent || "").length;
@@ -1000,9 +1019,12 @@ chrome.storage.onChanged.addListener(function (ch, area) {
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;");
+        const zeile = (line) => (klickbarerLink && line === klickbarerLink)
+            ? "<a href=\"" + esc(line).replace(/"/g, "&quot;") + "\">" + esc(line) + "</a>"
+            : esc(line);
         return text
             .split("\n")
-            .map((line) => line.trim().length === 0 ? "<p>&nbsp;</p>" : "<p>" + esc(line) + "</p>")
+            .map((line) => line.trim().length === 0 ? "<p>&nbsp;</p>" : "<p>" + zeile(line) + "</p>")
             .join("");
     }
 
@@ -1199,7 +1221,8 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         for (const t of toolbars) {
             const mailBtn = Array.from(t.bar.querySelectorAll(".__vorlagen_tbtn"))
                 .find((b) => !b.classList.contains("__ki_draft_tbtn") &&
-                    !b.classList.contains("__anrede_tbtn"));
+                    !b.classList.contains("__anrede_tbtn") &&
+                    !b.classList.contains("__slots_tbtn"));
             if (ft.ftVorlagenMail !== false && !mailBtn) {
                 const btn = document.createElement("button");
                 btn.type = "button";
@@ -1249,6 +1272,30 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 t.bar.appendChild(aBtn);
             } else if (ft.ftAnrede === false && anrBtn) {
                 anrBtn.remove();
+            }
+
+            // "Terminslots": freie Zeiten suchen, vormerken, einfuegen
+            // (content-slots.js)
+            const slBtn = t.bar.querySelector(".__slots_tbtn");
+            if (ft.ftTerminSlots !== false && !slBtn) {
+                const sBtn = document.createElement("button");
+                sBtn.type = "button";
+                sBtn.className = "__vorlagen_tbtn __slots_tbtn";
+                sBtn.title = "Freie Zeiten im eigenen Kalender suchen, als vorläufig vormerken und als Auswahl in die E-Mail einfügen – oder einen Buchungslink einfügen";
+                klIconText(sBtn, "calendar-plus", "Terminslots");
+                sBtn.__editor = t.editor || null;
+                sBtn.addEventListener("mousedown", (e) => e.preventDefault()); // Fokus im Editor lassen
+                sBtn.addEventListener("click", () => {
+                    closePanel();
+                    if (typeof window.klSlotsOeffnen === "function") {
+                        window.klSlotsOeffnen(sBtn, sBtn.__editor);
+                    } else {
+                        showHint("Terminslots sind noch nicht geladen - bitte die Seite neu laden (F5).");
+                    }
+                });
+                t.bar.appendChild(sBtn);
+            } else if (ft.ftTerminSlots === false && slBtn) {
+                slBtn.remove();
             }
 
             const kiBtn = t.bar.querySelector(".__ki_draft_tbtn");
@@ -1636,7 +1683,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
 
     // Einzel-Schalter fuer die Inline-Funktionen (Optionen -> Ticketsystem-
     // Funktionen einzeln) - falls eine Erweiterung Probleme macht.
-    let ft = { ftVorlagenMail: true, ftKiAntwort: true, ftVorlagenEintrag: true, ftAnrede: true, ftDu: true };
+    let ft = { ftVorlagenMail: true, ftKiAntwort: true, ftVorlagenEintrag: true, ftAnrede: true, ftDu: true, ftTerminSlots: true };
     chrome.storage.local.get(ft, (items) => { ft = items; });
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== "local") {

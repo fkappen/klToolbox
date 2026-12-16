@@ -2,6 +2,22 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.70.0",
+            "d": "16.12.2026",
+            "p": [
+                "„Terminslots“ im Fenster „Email senden“: Statt Terminvorschlägen lässt sich auch ein Buchungslink einfügen, z. B. zur eigenen Seite von Microsoft Bookings.",
+                "Optionen → „Buchungslinks“: mehrere Links anlegen, je mit Namen, eigenem Einleitungssatz (Sie und Du) und auf Wunsch der Bitte um die Ticketnummer."
+            ]
+        },
+        {
+            "v": "3.69.0",
+            "d": "16.12.2026",
+            "p": [
+                "Neu im Fenster „Email senden“: „Terminslots“ sucht freie Zeiten im eigenen Kalender (Anzahl, Dauer, Zeitraum und Uhrzeit wählbar), merkt sie mit den Ticketdaten als vorläufig vor und fügt sie als Auswahl in die E-Mail ein.",
+                "Kommt die Antwort, im selben Ticket wieder „Terminslots“ öffnen: „Zusagen“ trägt den Termin fest ein und löscht die übrigen Vormerkungen."
+            ]
+        },
+        {
             "v": "3.68.2",
             "d": "15.12.2026",
             "p": [

@@ -1,6 +1,6 @@
 // Version
-// version = "2.13.0"
-// datum   = "2026-12-09"
+// version = "2.15.0"
+// datum   = "2026-12-16"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -75,6 +75,7 @@ const FT_DEFAULTS = {
     ftWaitList: true,
     ftVorlagenMail: true,
     ftAnrede: true,
+    ftTerminSlots: true,
     ftKiAntwort: true,
     ftVorlagenEintrag: true,
     ftFehlercodes: true,
@@ -699,6 +700,7 @@ const DEFAULT_SECTIONS = [
 ];
 
 let templates = [];
+let buchungslinks = [];
 let sections = [];
 let kiActions = [];
 let makros = [];
@@ -718,6 +720,7 @@ function loadAll() {
         theme: "auto",
         faviconExtern: true,
         templates: [],
+        buchungslinks: [],
         entryTemplates: [],
         sections: null,
         cleanerWhitelist: [],
@@ -780,6 +783,9 @@ function loadAll() {
         renderBackups();
         document.getElementById("kiKontext").value = items.kiKontext;
         document.getElementById("kiConsent").checked = items.kiConsent === true;
+        // Buchungslinks
+        buchungslinks = (Array.isArray(items.buchungslinks) ? items.buchungslinks : []).filter((b) => b && typeof b === "object");
+        renderBuchungslinks();
         // Termin
         document.getElementById("subjectTemplate").value = items.subjectTemplate;
         document.getElementById("bodyTemplate").value = items.bodyTemplate;
@@ -1337,6 +1343,102 @@ function saveTermin() {
     }, () => flashStatus("statusTermin"));
 }
 
+// ---------------------------------------------------------------- Buchungslinks
+// Auswahl im Fenster "Terminslots" (content-slots.js). Aufbau und Standardtexte:
+// slots-modell.js (window.KltSlots).
+
+function renderBuchungslinks() {
+    const list = document.getElementById("buchungListe");
+    list.textContent = "";
+
+    buchungslinks.forEach((b, i) => {
+        const box = document.createElement("div");
+        box.className = "tpl";
+
+        const feld = (titel, art, key, platzhalter) => {
+            const l = document.createElement("label");
+            l.textContent = titel;
+            const e = document.createElement(art);
+            if (art === "input") {
+                e.type = "text";
+            } else {
+                e.style.minHeight = "44px";
+            }
+            e.id = "buchung_" + key + "_" + i;
+            l.htmlFor = e.id;
+            e.placeholder = platzhalter;
+            e.value = b[key] || "";
+            e.addEventListener("input", () => { buchungslinks[i][key] = e.value; });
+            box.appendChild(l);
+            box.appendChild(e);
+        };
+        feld("Name in der Auswahl", "input", "name", "z. B. Fernwartung 30 Minuten");
+        feld("Link", "input", "url", "https://…");
+        feld("Einleitung (leer = Standardsatz)", "textarea", "text", KltSlots.LINK_TEXT);
+        feld("Einleitung für Per-Du-Kontakte (leer = Standardsatz)", "textarea", "textDu", KltSlots.LINK_TEXT_DU);
+
+        const hl = document.createElement("label");
+        hl.style.cssText = "font-weight:400; display:flex; align-items:center; gap:8px; margin-top:8px;";
+        const haken = document.createElement("input");
+        haken.type = "checkbox";
+        haken.style.width = "auto";
+        haken.checked = b.ticket !== false;
+        haken.addEventListener("change", () => { buchungslinks[i].ticket = haken.checked; });
+        hl.appendChild(haken);
+        hl.appendChild(document.createTextNode("Um Angabe der Ticketnummer bei der Buchung bitten"));
+        box.appendChild(hl);
+
+        const row = document.createElement("div");
+        row.className = "row";
+        const moveWrap = document.createElement("div");
+        [["↑", -1, "Nach oben"], ["↓", 1, "Nach unten"]].forEach((r, n) => {
+            const m = document.createElement("button");
+            m.className = "secondary";
+            m.textContent = r[0];
+            m.title = r[2];
+            m.style.marginLeft = n ? "6px" : "0";
+            m.addEventListener("click", () => {
+                const j = i + r[1];
+                if (j >= 0 && j < buchungslinks.length) {
+                    buchungslinks.splice(j, 0, buchungslinks.splice(i, 1)[0]);
+                    renderBuchungslinks();
+                }
+            });
+            moveWrap.appendChild(m);
+        });
+        const del = document.createElement("button");
+        del.className = "danger";
+        del.textContent = "Löschen";
+        del.addEventListener("click", () => {
+            buchungslinks.splice(i, 1);
+            renderBuchungslinks();
+        });
+        row.appendChild(moveWrap);
+        row.appendChild(del);
+        box.appendChild(row);
+        list.appendChild(box);
+    });
+}
+
+function saveBuchungslinks() {
+    const clean = buchungslinks
+        .map((b) => ({
+            name: (b.name || "").trim(), url: (b.url || "").trim(), text: (b.text || "").trim(),
+            textDu: (b.textDu || "").trim(), ticket: b.ticket !== false
+        }))
+        .filter((b) => b.name || b.url || b.text || b.textDu);
+    const falsch = clean.find((b) => !b.name || !KltSlots.linkOk(b.url));
+    if (falsch) {
+        alert("Nicht gespeichert: Der Buchungslink „" + (falsch.name || falsch.url || "ohne Namen") + "“ braucht einen Namen und eine vollständige Adresse, die mit https:// beginnt.");
+        return;
+    }
+    buchungslinks = clean;
+    chrome.storage.local.set({ buchungslinks: clean }, () => {
+        flashStatus("statusBuchung");
+        renderBuchungslinks();
+    });
+}
+
 // ---------------------------------------------------------------- Vorlagen
 
 function renderTemplates() {
@@ -1637,6 +1739,7 @@ function exportAllSettings() {
         // an Kollegen weitergegeben wird
         delete items.m365Auth;
         delete items.m365Termine;   // Termin-IDs je Ticket sind an den eigenen Kalender gebunden
+        delete items.m365Slots;     // ebenso die vorgemerkten Terminslots
         delete items.m365KollegenCache;   // Zugriffsrechte sind pro Nutzer verschieden
         delete items.m365KollegenAusgeblendet;
         delete items.m365LetzterFehler;   // Diagnose der eigenen Anmeldung
@@ -1644,6 +1747,7 @@ function exportAllSettings() {
         delete items.faviconMerk;         // Zwischenstand der Kachel-Symbole dieses Browsers
         delete items.faviconQuelle;
         delete items.duKontakte;          // persoenliche "per Du"-Merkliste
+        delete items.buchungslinks;       // zeigen auf die eigene Buchungsseite
         const payload = {
             _extension: "klToolbox",
             _exportiert: new Date().toISOString(),
@@ -1748,17 +1852,20 @@ function importAllSettings(file, mode) {
             // Fremde Anmeldetokens niemals uebernehmen
             delete settings.m365Auth;
             delete settings.m365Termine;
+            delete settings.m365Slots;
             delete settings.m365KollegenCache;
             delete settings.duKontakte;   // fremde "per Du"-Liste nie uebernehmen
+            delete settings.buchungslinks;   // ebenso fremde Buchungslinks
             const keys = Object.keys(settings).join(", ");
             if (mode === "replace") {
                 if (!confirm("ÜBERSCHREIBEN: Sämtliche vorhandenen Einstellungen werden GELÖSCHT und durch den Dateiinhalt ersetzt.\n\nNicht in der Datei enthaltene Einstellungen (z. B. API-Keys) gehen dabei verloren!\n\nDie Datei enthält:\n" + keys + "\n\nWirklich fortfahren?")) {
                     return;
                 }
-                // die eigene "per Du"-Merkliste ueberlebt das Ueberschreiben
-                chrome.storage.local.get({ duKontakte: [] }, (alt) => {
+                // die eigene "per Du"-Merkliste und die Buchungslinks ueberleben das Ueberschreiben
+                chrome.storage.local.get({ duKontakte: [], buchungslinks: [] }, (alt) => {
                     chrome.storage.local.clear(() => {
                         settings.duKontakte = Array.isArray(alt.duKontakte) ? alt.duKontakte : [];
+                        settings.buchungslinks = Array.isArray(alt.buchungslinks) ? alt.buchungslinks : [];
                         chrome.storage.local.set(settings, () => {
                             flashStatus("statusSettings");
                             loadAll();
@@ -1818,6 +1925,12 @@ document.addEventListener("DOMContentLoaded", () => {
         window.scrollTo(0, document.body.scrollHeight);
     });
     document.getElementById("tplSave").addEventListener("click", saveTemplates);
+    document.getElementById("buchungNeu").addEventListener("click", () => {
+        buchungslinks.push({ name: "", url: "", text: "", textDu: "", ticket: true });
+        renderBuchungslinks();
+        document.getElementById("buchung_name_" + (buchungslinks.length - 1)).focus();
+    });
+    document.getElementById("buchungSpeichern").addEventListener("click", saveBuchungslinks);
     document.getElementById("tplExport").addEventListener("click", exportTemplates);
     document.getElementById("tplImport").addEventListener("click", () => {
         document.getElementById("tplImportFile").click();

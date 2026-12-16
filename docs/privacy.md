@@ -27,6 +27,8 @@ Die folgenden Daten verbleiben **ausschließlich lokal im Browser**
 (`chrome.storage.local`) und verlassen das Gerät nicht:
 
 - Einstellungen (Links, Vorlagen, Farben, Modul-Schalter, Konfiguration)
+- eigene Buchungslinks (werden nur auf Klick in einen E-Mail-Entwurf eingefügt
+  und nicht exportiert)
 - API-Schlüssel, die der Nutzer selbst für KI-Anbieter hinterlegt
 - die Unterhaltungen des KI-Chats (30 Tage Aufbewahrung, einzeln löschbar)
 - eine lokale Token-Verbrauchsstatistik der KI-Funktionen (Aufbewahrung 1 Jahr)
@@ -117,8 +119,12 @@ vollständig inaktiv, solange sie nicht eingerichtet ist.
   Für die Kalenderansicht werden die Termine des eigenen Kalenders bzw. die
   Frei/Belegt-Zeiten eines gewählten Kollegen für die angezeigte Woche
   abgerufen und **nur angezeigt, nicht gespeichert**.
+  Für „Terminslots“ wird der eigene Kalender im gewählten Zeitraum auf freie
+  Zeiten geprüft; die ausgewählten Zeiten werden mit den Ticketangaben als
+  vorläufige Termine dort angelegt.
 - **Lokal gespeichert:** die Anmeldetoken (Zugriffs-/Aktualisierungstoken)
-  sowie die Kennungen der angelegten Termine je Ticket — ausschließlich im
+  sowie die Kennungen der angelegten und vorgemerkten Termine je Ticket (mit
+  Zeit und Betreff) — ausschließlich im
   lokalen Browserspeicher, sie werden **nicht exportiert** und mit „Trennen"
   bzw. „Alles zurücksetzen" gelöscht.
 - Der Entwickler ist an dieser Kommunikation **nicht beteiligt** und erhält

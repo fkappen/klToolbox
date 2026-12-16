@@ -137,7 +137,7 @@ html[data-klt-theme="dark"] .klt-scope { color-scheme: dark; }
 #__tt_panel button.tt-primary:active, #__tt_route_panel button.ttr-primary:active, .klt-panel button.klt-primary:active {
     background: var(--surface-accent-active);
 }
-#__tt_panel button:disabled, #__tt_route_panel button:disabled { opacity: .55; cursor: default; }
+#__tt_panel button:disabled, #__tt_route_panel button:disabled, #__klt_slots button:disabled { opacity: .55; cursor: default; }
 #__tt_panel button:focus-visible, #__tt_route_panel button:focus-visible, #__tt_makro_panel button:focus-visible,
 #__vorlagen_btn:focus-visible, .klt-panel button:focus-visible {
     outline: none;
@@ -1497,3 +1497,37 @@ button.klt-al-track:hover { box-shadow: 0 0 0 1px var(--al-line-accent); }
 .klt-al-list { flex: 1 1 auto; min-height: 80px; }
 .klt-al-btn[disabled] { opacity: .55; cursor: default; }
 .klt-al-banner[hidden] { display: none; }
+
+/* ------------------------------------------------------------ Terminslots
+   (content-slots.js, Fenster "Email senden"). Grundform: .klt-panel */
+#__klt_slots { top: 8vh; left: 50%; transform: translateX(-50%); width: 440px; max-width: calc(100vw - 24px); }
+#__klt_slots .klt-head button.sl-zu { width: 26px; height: 26px; padding: 0; border: 0; color: #fff; }
+#__klt_slots .klt-head button.sl-zu:hover { background: rgb(255 255 255 / .14); }
+#__klt_slots .sl-inhalt { max-height: calc(84vh - 50px); overflow: auto; box-sizing: border-box; padding: 10px 14px 14px; }
+#__klt_slots .sl-ticket { margin-bottom: 8px; color: var(--text-muted); }
+#__klt_slots b { display: block; margin: 10px 0 4px; font-weight: 600; color: var(--text-heading); }
+#__klt_slots .sl-bestand:not(:empty) { margin-bottom: 12px; padding: 0 10px 10px; border-radius: 5px; background: var(--surface-tint); }
+#__klt_slots .sl-zeile { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+#__klt_slots .sl-zeile button, #__klt_slots .sl-bestand > button { height: 26px; padding: 0 12px; }
+#__klt_slots .sl-feld { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+#__klt_slots .sl-label { flex: 0 0 76px; font-weight: 600; color: var(--text-heading); }
+/* Das Ticketsystem setzt global niedrige Hoehen auf select/input */
+#__klt_slots .sl-feld select, #__klt_slots .sl-feld input:not([type="checkbox"]) {
+    flex: 1 1 0; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 8px;
+    height: 32px !important; min-height: 32px !important; max-height: none !important; line-height: 1.4 !important;
+    border: 1px solid var(--line-default); border-radius: 5px; background: var(--surface-field); color: var(--text-body);
+    font: inherit; font-size: 14px !important; appearance: auto;
+}
+#__klt_slots .sl-feld select:focus, #__klt_slots .sl-feld input:focus { outline: none; border-color: var(--line-field-focus); box-shadow: var(--ring-focus); }
+#__klt_slots .sl-haken { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+#__klt_slots .sl-haken input { flex: none; width: 16px; height: 16px !important; min-height: 0 !important; margin: 0; accent-color: var(--surface-accent); }
+#__klt_slots .sl-form > button { margin: 6px 0 0 84px; }
+#__klt_slots .sl-fuss:not(:empty) { margin-top: 12px; }
+#__klt_slots .sl-buchung:not(:empty) { margin-top: 14px; padding-top: 2px; border-top: 1px solid var(--line-default); }
+#__klt_slots .sl-buchung button { flex: none; height: 32px; padding: 0 14px; }
+#__klt_slots .sl-leer { flex: 1 1 auto; color: var(--text-muted); }
+#__klt_slots .sl-meldung { margin: 10px 0; padding: 8px 10px; border-left: 4px solid var(--line-strong); border-radius: 4px; background: var(--surface-tint); }
+#__klt_slots .sl-meldung[hidden] { display: none; }
+#__klt_slots .sl-meldung[data-art="fehler"] { border-left-color: var(--state-danger); background: var(--state-danger-soft); }
+#__klt_slots .sl-meldung[data-art="ok"] { border-left-color: var(--state-success); background: var(--state-success-soft); }
+#__klt_slots .sl-meldung button { margin-left: 8px; height: 26px; padding: 0 12px; }

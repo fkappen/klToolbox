@@ -1,6 +1,6 @@
 // Version
-// version = "1.28.3"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-12-15"
+// version = "1.29.0"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-16"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -2716,6 +2716,27 @@
             chrome.storage.local.set({ m365Termine: all });
         });
     }
+
+    // Fuer content-slots.js ("Terminslots" im Mail-Fenster): dieselben
+    // Ticketdaten, Vorlagen und Vorgaben wie im Termin-Fenster
+    window.klTerminHelfer = {
+        daten: extractAll,
+        betreff: (d) => fillTemplate(settings.subjectTemplate || DEFAULTS.subjectTemplate, d),
+        text: (d) => fillTemplate(settings.bodyTemplate || DEFAULTS.bodyTemplate, d),
+        vorgaben: () => {
+            const kategorie = String(settings.m365Kategorie || "").trim();
+            const erinnerung = Number(settings.m365ErinnerungMin);
+            return {
+                categories: kategorie ? [kategorie] : [],
+                reminderMin: Number.isFinite(erinnerung) && erinnerung >= 0 ? erinnerung : 15
+            };
+        },
+        zone: localTz,
+        lokal: toGraphLocal,
+        parse: parseGraphLocal,
+        laden: loadTermin,
+        speichern: saveTermin
+    };
 
     // Reinen Eintragstext im Ticket speichern (ohne Statuswechsel)
     async function addEntryText(text) {

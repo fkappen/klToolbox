@@ -1,6 +1,6 @@
 // Version
-// version = "1.22.2"
-// datum   = "2026-12-11"
+// version = "1.23.0"
+// datum   = "2026-12-16"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -405,7 +405,7 @@ async function clipPage(tab) {
 // ---------------------------------------------------------------- Ticket-Modul (dynamisch)
 //
 // (Module: icons.js, content-vorlagen.js, content-termin.js, content-extras.js,
-//  auslastung-modell.js, content-auslastung.js)
+//  auslastung-modell.js, content-auslastung.js, slots-modell.js, content-slots.js)
 // Das Ticketsystem steht NICHT im Manifest (neutrale Auslieferung, interne
 // Hostnamen bleiben unsichtbar). Stattdessen: Die Ticket-URL kommt per
 // Settings-Import (linkTemplate), die Optionsseite holt die optionale
@@ -450,7 +450,7 @@ async function syncTicketContentScripts() {
             id: TICKET_SCRIPT_ID,
             matches: [match],
             // icons.js zuerst: stellt klIcon/klIconText fuer die Module bereit
-            js: ["icons.js", "content-vorlagen.js", "content-termin.js", "content-extras.js", "auslastung-modell.js", "content-auslastung.js"],
+            js: ["icons.js", "content-vorlagen.js", "content-termin.js", "content-extras.js", "auslastung-modell.js", "content-auslastung.js", "slots-modell.js", "content-slots.js"],
             css: ["content.css"],
             allFrames: true,
             runAt: "document_idle",
@@ -2177,17 +2177,25 @@ async function m365Auslastung(q) {
     return { value: value };
 }
 
-// Termin verschieben (nur Start/Ende) - PATCH auf das eigene Event
+// Termin verschieben (Start/Ende) - PATCH auf das eigene Event. Optional
+// showAs "busy" und subject: macht aus einer Vormerkung einen festen Termin
 async function m365UpdateEvent(q) {
     const id = String((q && q.id) || "");
     if (!id || !q.start || !q.end) {
         throw new Error("Termin-ID oder Zeit fehlt.");
     }
     const tz = String(q.timeZone || "Europe/Berlin");
-    const data = await m365Graph(m365UserPath(q.owner) + "/events/" + encodeURIComponent(id), "PATCH", {
+    const felder = {
         start: { dateTime: q.start, timeZone: tz },
         end: { dateTime: q.end, timeZone: tz }
-    }, true);
+    };
+    if (q.showAs === "busy") {
+        felder.showAs = "busy";
+    }
+    if (q.subject) {
+        felder.subject = String(q.subject);
+    }
+    const data = await m365Graph(m365UserPath(q.owner) + "/events/" + encodeURIComponent(id), "PATCH", felder, true);
     return { id: data.id || id, webLink: data.webLink || "" };
 }
 

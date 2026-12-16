@@ -60,7 +60,10 @@ Steuerung über die Adresse (beliebig kombinierbar):
 | `info` | `ansprechpartner` (Standard), `kunde`, `ohne`, `reauth`, `fehler`, `wackelt`, `stumm`, `aus` | Antwort der Monitoring-API; `kunde` = kein Gerät zum Ansprechpartner, nur Arbeitsplätze des Kunden; `ohne` = Kunde in keinem System angelegt (Chips „fehlt“); `wackelt` = die ersten zwei Anfragen scheitern (Klick auf den Hinweis fragt erneut); `stumm` = der Hintergrund-Dienst antwortet gar nicht (nach 20 s Hinweis und Diagnose-Eintrag „Monitoring (Seite)") |
 | `mail` | `neu`, `antwort`, `ohnean`, `ohneleiste` | öffnet das Mail-Fenster; `antwort` mit zitiertem Mailkopf („An:“ im Text); die letzten beiden lösen die Selbstprüfung aus |
 | `ticket` | `ok` (Standard), `ohneleiste`, `ohnenr`, `ohnejoin`, `nurtitel`, `geparkt` | Aufbau des Ticketfensters; `ohneleiste` und `ohnenr` lösen die Selbstprüfung aus (nach etwa 7 s); `ohnejoin` = Knopf „Zusammenführen“ fehlt (Nummer über den Kopier-Knopf), `nurtitel` = Nummer nur im Fenstertitel – beide liefern die Nummer und einen Diagnose-Hinweis |
-| `klick` | `termin`, `m365`, `anrede`, `vorlagen`, `zuweisen`, `ninja`, `fern` (kommagetrennt, der Reihe nach) | klickt nach dem Aufbau die genannten Knöpfe |
+| `mailnr` | Zahl | Ticketnummer hinter dem Betreff im Mail-Fenster (Standard 123456); eine andere prüft die Sperre in „Terminslots“ |
+| `kalender` | `leer` (Standard), `belegt`, `fehler` | eigener Kalender; `fehler` = die zweite Terminanlage scheitert (Terminslots müssen die erste zurücknehmen) |
+| `buchung` | `0` (Standard), `1`, `2` | Anzahl der hinterlegten Buchungslinks (Fenster „Terminslots“, unten) |
+| `klick` | `termin`, `m365`, `anrede`, `vorlagen`, `slots`, `slotsuche`, `zuweisen`, `ninja`, `fern` (kommagetrennt, der Reihe nach) | klickt nach dem Aufbau die genannten Knöpfe |
 | `w` | Zahl | Breite des Ticketfensters in Pixeln |
 
 Beispiele: `?m365=abgemeldet&klick=termin,m365` · `?mail=antwort&klick=anrede` ·
@@ -74,6 +77,11 @@ Grenzen: Die Seite prüft die Module gegen den NACHBAU. Ändert das echte
 Ticketsystem seinen Aufbau, merkt das die Testseite nicht – dafür gibt es die
 Selbstprüfung in den Modulen („Diagnose kopieren“ im Popup). Der
 Hintergrund-Dienst selbst (Anmeldung, Graph, Monitoring-API) läuft hier nicht.
+
+## Test-Slots.js
+
+Prüft die Rechenlogik von „Terminslots“ (`chromium/slots-modell.js`) ohne
+Browser: `node dev/Test-Slots.js` – am Ende muss „ALLE OK“ stehen.
 
 ## Vor einer Auslieferung
 

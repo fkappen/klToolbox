@@ -28,6 +28,11 @@
         m365Tenant: "00000000-0000-0000-0000-000000000000",
         m365ClientId: "11111111-1111-1111-1111-111111111111"
     };
+    // buchung = Anzahl hinterlegter Buchungslinks (0 bis 2)
+    DATA.buchungslinks = [
+        { name: "Fernwartung 30 Minuten", url: "https://buchung.example/seite?typ=30&a=b", text: "", textDu: "", ticket: true },
+        { name: "Vor Ort", url: "https://buchung.example/vorort", text: "Für den Besuch vor Ort wählen Sie bitte hier einen Termin:", textDu: "", ticket: false }
+    ].slice(0, Number(P.get("buchung") || 0));
     const horcher = [];
     const lies = (defs, cb) => {
         const out = {};
@@ -148,6 +153,47 @@
         };
     }
 
+    // ------------------------------------------------------------ Kalender
+    // kalender = leer | belegt | fehler (die zweite Anlage scheitert)
+    const KALENDER = [];
+    window.KLT_TEST.kalender = KALENDER;
+    const tagPlus = (n, uhr) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + "T" + uhr + ":00.0000000";
+    };
+    const eintrag = (id, n, von, bis, showAs, nBis) => KALENDER.push({ id: id, subject: "Termin " + id, start: tagPlus(n, von), end: tagPlus(nBis || n, bis), showAs: showAs, isAllDay: !!nBis });
+    if (P.get("kalender") === "belegt") {
+        eintrag("a", 1, "00:00", "00:00", "oof", 2);
+        eintrag("b", 2, "08:00", "12:00", "busy");
+        eintrag("c", 2, "13:00", "15:00", "tentative");
+        eintrag("d", 5, "08:00", "17:00", "free");
+        eintrag("e", 6, "08:00", "17:00", "workingElsewhere");
+    }
+    let anlagen = 0;
+    function kalender(m) {
+        if (m.type === "m365CreateEvent") {
+            anlagen++;
+            if (P.get("kalender") === "fehler" && anlagen === 2) {
+                return { ok: false, error: "Microsoft Graph: Testfehler" };
+            }
+            const id = "TEST-" + anlagen;
+            KALENDER.push({ id: id, subject: m.event.subject, body: m.event.body, start: m.event.start, end: m.event.end, showAs: m.event.tentative ? "tentative" : "busy", isAllDay: false });
+            return { ok: true, id: id, webLink: "https://kalender.example/termin" };
+        }
+        const i = KALENDER.findIndex((e) => e.id === m.id);
+        if (m.type === "m365DeleteEvent") {
+            if (i >= 0) { KALENDER.splice(i, 1); }
+            return { ok: true };
+        }
+        if (m.type === "m365UpdateEvent") {
+            if (i >= 0) { Object.assign(KALENDER[i], { start: m.start, end: m.end }, m.showAs ? { showAs: m.showAs } : {}, m.subject ? { subject: m.subject } : {}); }
+            return { ok: true, id: m.id, webLink: "" };
+        }
+        const von = new Date(m.start), bis = new Date(m.end);
+        return { ok: true, events: KALENDER.filter((e) => new Date(e.start.slice(0, 19)) < bis && new Date(e.end.slice(0, 19)) > von) };
+    }
+
     // ------------------------------------------------------------ Nachrichten
     let vornamen = null;
     function antwort(m) {
@@ -162,13 +208,14 @@
         if (t === "m365Kollegen") { return { ok: true, items: LEUTE, mePhone: "" }; }
         if (t === "m365CalendarView" || t === "m365GetSchedule") {
             if (m365 === "abgelaufen") { return { ok: false, error: "Anmeldung abgelaufen - bitte neu anmelden.", reauth: true }; }
-            return { ok: true, events: [] };
+            return kalender(m);
         }
         if (t === "m365CreateEvent") {
             if (m365 === "abgelaufen") { return { ok: false, error: "Anmeldung abgelaufen - bitte neu anmelden.", reauth: true }; }
-            return { ok: true, id: "TEST-" + Date.now(), webLink: "https://kalender.example/termin" };
+            return kalender(m);
         }
-        if (t === "m365UpdateEvent" || t === "m365DeleteEvent" || t === "m365SendMail") { return { ok: true }; }
+        if (t === "m365UpdateEvent" || t === "m365DeleteEvent") { return kalender(m); }
+        if (t === "m365SendMail") { return { ok: true }; }
         if (t === "m365Auslastung") { return auslastung(m.req); }
         if (t === "ticketInfo") { return ticketInfo(); }
         if (t === "neuOffen") { return { ok: true, version: "0.0.0", eintraege: [] }; }

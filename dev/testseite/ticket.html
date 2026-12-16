@@ -117,7 +117,7 @@ function mailFenster(fall) {
         "<div class=\"mailform\"><div><div><div>" +
         "<div class=\"zeile\"><div>" + an + "</div><div class=\"multiValue\"><div class=\"css-1toty66\">" + chip + "</div></div></div>" +
         "<div class=\"zeile\"><div>Cc:</div><div></div></div>" +
-        "<div class=\"zeile\"><div>Betreff:</div><input type=\"text\" value=\"[#123456] Drucker druckt nicht\"></div>" +
+        "<div class=\"zeile\"><div>Betreff:</div><input type=\"text\" value=\"Drucker druckt nicht\"><span>| #" + (P.get("mailnr") || "123456") + "</span></div>" +
         "<div><div class=\"ck ck-editor\"><div class=\"ck-editor__main\"><div class=\"ck ck-content ck-editor__editable\" contenteditable=\"true\" id=\"editor\">" +
         "<p><br></p>" + zitat + "<p>Mit freundlichen Grüßen</p><p>Max Beispiel</p></div></div></div></div>" +
         leiste + "</div></div></div></div>";
@@ -196,6 +196,8 @@ if (P.get("mail")) {
 <script src="../../chromium/content-extras.js"></script>
 <script src="../../chromium/auslastung-modell.js"></script>
 <script src="../../chromium/content-auslastung.js"></script>
+<script src="../../chromium/slots-modell.js"></script>
+<script src="../../chromium/content-slots.js"></script>
 
 <script>
 // ---------------------------------------------------------------- Ablauf und Protokoll
@@ -212,7 +214,9 @@ const KLICKS = {
     termin: () => knopf(".__tt_termin_tbtn"),
     m365: () => knopf("#__tt_panel button", "Microsoft 365"),
     anrede: () => knopf(".__anrede_tbtn"),
-    vorlagen: () => knopf(".__vorlagen_tbtn:not(.__anrede_tbtn):not(.__ki_draft_tbtn)"),
+    slots: () => knopf(".__slots_tbtn"),
+    slotsuche: () => knopf("#__klt_slots button", "Freie Zeiten"),
+    vorlagen: () => knopf(".__vorlagen_tbtn:not(.__anrede_tbtn):not(.__ki_draft_tbtn):not(.__slots_tbtn)"),
     zuweisen: () => knopf(".__klt_al_tbtn"),
     ninja: () => knopf(".__klt_ti .__klt_ti_btn", "NinjaOne"),
     fern: () => knopf(".__klt_ti .__klt_ti_btn", "Fernwartung")
@@ -244,6 +248,7 @@ function protokoll() {
         menu ? "Liste: " + (menu.innerText || "").replace(/\s*\n\s*/g, " · ") : "",
         document.getElementById("mailfenster") ? "Mail-Knöpfe: " + mailKnoepfe.join(", ") + " | Editor beginnt: " + (ed ? (ed.innerText || "").trim().split("\n")[0] : "") : "",
         document.querySelector(".klt-al") ? "Zuweisen-Fenster: " + document.querySelectorAll(".klt-al-row").length + " Zeilen | Bearbeiter-Feld: " + document.getElementById("bfeld").textContent : "",
+        document.getElementById("__klt_slots") ? "Terminslots: " + document.getElementById("__klt_slots").innerText.replace(/\s*\n\s*/g, " · ") : "",
         panel ? "Termin-Fenster: offen" + (hinweis ? " | Hinweis: " + hinweis : "") : "",
         "Diagnose: " + (t.diagnose.length ? t.diagnose.join(" || ") : "keine"),
         "Fehler: " + (t.fehler.length ? t.fehler.join(" || ") : "keine")

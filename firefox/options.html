@@ -103,6 +103,7 @@
             <label><input type="checkbox" id="ftWaitList"> 🔴 Wartezeit-Ampeln (Ticketliste)</label>
             <label><input type="checkbox" id="ftVorlagenMail"> 📋 Vorlagen (Mail-Fenster)</label>
             <label><input type="checkbox" id="ftAnrede"> 👋 Anrede-Button (Mail-Fenster)</label>
+            <label title="Knopf „Terminslots“ im Fenster „Email senden“: sucht freie Zeiten im eigenen Kalender, merkt sie als „mit Vorbehalt“ vor und fügt sie als Auswahl in die E-Mail ein. Braucht die Verbindung unter „Microsoft 365“. Dort lassen sich auch die Buchungslinks einfügen (ohne Microsoft 365)."><input type="checkbox" id="ftTerminSlots"> Terminslots (Mail-Fenster) – neu</label>
             <label><input type="checkbox" id="ftKiAntwort"> ✨ KI-Antwort (Mail-Fenster)</label>
             <label><input type="checkbox" id="ftVorlagenEintrag"> 📋 Vorlagen (Eintrags-Editor)</label>
             <label><input type="checkbox" id="ftFehlercodes"> 🔗 DATEV-Fehlercode-Links</label>
@@ -359,6 +360,15 @@
 
     <div class="toolbar">
         <button id="saveTermin" class="primary">Termin-Einstellungen speichern</button><span id="statusTermin" class="status"></span>
+    </div>
+
+    <h3 id="buchungslinks">Buchungslinks</h3>
+    <div class="hint" style="margin-bottom:10px;">Links zu Buchungsseiten, z. B. die persönliche Seite von Microsoft Bookings oder einzelne Besprechungstypen daraus. Im Fenster „Email senden“ stehen sie unter <b>„Terminslots“</b> zur Auswahl; der oberste ist vorgewählt. Dauer, Vorlauf und freie Zeiten legt die Buchungsseite selbst fest. Die Liste liegt nur in diesem Browser und wird weder exportiert noch importiert.</div>
+    <div id="buchungListe"></div>
+    <div class="toolbar">
+        <button id="buchungNeu" class="secondary">+ Neuer Buchungslink</button>
+        <button id="buchungSpeichern" class="primary">Buchungslinks speichern</button>
+        <span id="statusBuchung" class="status"></span>
     </div>
 
     <!-- ================================================== Microsoft 365 -->
@@ -623,6 +633,7 @@
 
     <script src="seitenmenue.js"></script>
     <script src="icons.js"></script>
+    <script src="slots-modell.js"></script>
 <script src="options.js"></script>
 </body>
 </html>
