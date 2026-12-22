@@ -81,11 +81,5 @@
         "default_panel": "popup.html?panel=1",
         "default_icon": "icon32.png",
         "open_at_install": false
-    },
-    "web_accessible_resources": [
-        {
-            "resources": ["options.html"],
-            "matches": ["https://*/*"]
-        }
-    ]
+    }
 }

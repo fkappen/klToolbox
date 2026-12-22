@@ -1,6 +1,6 @@
 // Version
-// version = "1.23.0"
-// datum   = "2026-12-16"
+// version = "1.24.0"
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Service Worker: Kontextmenü, API-Aufrufe (DeutschlandGPT/InnoGPT/Azure OpenAI), Ergebnis-Injection.
@@ -566,13 +566,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // Taegliche Sicherung der Konfiguration (ohne volatile Daten wie Chat-
 // Verlauf/Statistik) - 30 Tage / max. 30 Staende, Wiederherstellung in
 // den Optionen unter Sicherung.
-const BACKUP_EXCLUDE = ["configBackups", "kiUsage", "chatHistory", "chatConversations", "chatCurrentId", "clipResult", "clipHistory", "managedDefaultsApplied", "fixDatevSection1"];
+// Anmeldung (Tokens), Termin-Kennungen und Zwischenstaende gehoeren nicht
+// hinein: ein alter Stand wuerde beim Wiederherstellen die gueltige Anmeldung
+// und die Zuordnung neuerer Termine ueberschreiben.
+// MUSS mit BACKUP_EXCLUDE in options.js uebereinstimmen (dev/Test-Module.js).
+const BACKUP_EXCLUDE = ["configBackups", "kiUsage", "chatHistory", "chatConversations", "chatCurrentId", "clipResult", "clipHistory", "managedDefaultsApplied", "fixDatevSection1",
+    "m365Auth", "m365Termine", "m365Slots", "m365KollegenCache", "m365LetzterFehler", "kltDiag", "faviconMerk", "faviconQuelle", "neuSeit"];
+
+// Nie aus einer fremden Quelle uebernehmen (Datei, Richtlinie) und nie
+// exportieren: alles aus BACKUP_EXCLUDE, dazu persoenliche Listen und die
+// Zustimmung zur KI-Uebertragung, die jeder selbst geben muss.
+const NIE_TEILEN = BACKUP_EXCLUDE.concat(["duKontakte", "buchungslinks", "m365KollegenAusgeblendet", "kiConsent"]);
 
 function autoBackup() {
     chrome.storage.local.get(null, (all) => {
         const backups = Array.isArray(all.configBackups) ? all.configBackups : [];
+        // Staende von vor 3.71.0 enthielten auch Tokens: nachtraeglich entfernen
+        let bereinigt = false;
+        for (const b of backups) {
+            for (const k of BACKUP_EXCLUDE) {
+                if (b && b.data && Object.prototype.hasOwnProperty.call(b.data, k)) {
+                    delete b.data[k];
+                    bereinigt = true;
+                }
+            }
+        }
+        const speichere = (liste, meldung) => {
+            chrome.storage.local.set({ configBackups: liste }, () => {
+                if (chrome.runtime.lastError) {
+                    console.error("klToolbox: Konfigurations-Backup nicht gespeichert:", chrome.runtime.lastError.message);
+                    return;
+                }
+                console.log(meldung);
+            });
+        };
         const lastTs = backups.length > 0 ? backups[0].ts : 0;
         if (Date.now() - lastTs < 24 * 3600 * 1000) {
+            if (bereinigt) {
+                speichere(backups, "klToolbox: Anmeldedaten aus den Sicherungen entfernt");
+            }
             return;
         }
         const snap = {};
@@ -588,8 +620,7 @@ function autoBackup() {
         const next = [{ ts: Date.now(), data: snap }]
             .concat(backups.filter((b) => b && b.ts >= cutoff))
             .slice(0, 30);
-        chrome.storage.local.set({ configBackups: next });
-        console.log("klToolbox: Konfigurations-Backup erstellt (" + next.length + " Stände vorgehalten)");
+        speichere(next, "klToolbox: Konfigurations-Backup erstellt (" + next.length + " Stände vorgehalten)");
     });
 }
 autoBackup();
@@ -720,8 +751,16 @@ function applyManagedDefaults() {
             if (st.managedDefaultsApplied === raw) {
                 return; // dieser Richtlinien-Stand wurde schon uebernommen
             }
-            const update = Object.assign({}, settings, { managedDefaultsApplied: raw });
+            const update = Object.assign({}, settings);
+            for (const k of NIE_TEILEN) {
+                delete update[k];
+            }
+            update.managedDefaultsApplied = raw;
             chrome.storage.local.set(update, () => {
+                if (chrome.runtime.lastError) {
+                    console.error("[Toolbox] GPO-Vorgaben nicht gespeichert:", chrome.runtime.lastError.message);
+                    return;
+                }
                 console.log("[Toolbox] GPO-Vorgaben uebernommen (" + Object.keys(settings).length + " Schluessel)");
             });
         });
@@ -817,7 +856,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         await chrome.scripting.executeScript({
             target: { tabId: tab.id },
             func: replaceSelectionInPage,
-            args: [result]
+            args: [result, text]
         });
     } catch (err) {
         const msg = (err && err.message) ? err.message : String(err);
@@ -1104,7 +1143,10 @@ async function showToast(tabId, message, isError) {
 }
 
 // Wird als Funktion in die Seite injiziert - muss vollständig self-contained sein.
-function replaceSelectionInPage(newText) {
+// Ersetzt nur, wenn noch derselbe Text markiert ist: waehrend die KI arbeitet,
+// kann laengst etwas anderes markiert sein - dann erscheint das Ergebnis im Overlay.
+function replaceSelectionInPage(newText, altText) {
+    const gleich = (s) => String(s).replace(/\s+/g, " ").trim() === String(altText).replace(/\s+/g, " ").trim();
     const toast = document.getElementById("__ki_rewrite_toast");
     if (toast) {
         toast.remove();
@@ -1115,7 +1157,7 @@ function replaceSelectionInPage(newText) {
     if (el && (el.tagName === "TEXTAREA" ||
         (el.tagName === "INPUT" && /^(text|search|url|tel|email)$/i.test(el.type)))) {
         const start = el.selectionStart, end = el.selectionEnd;
-        if (typeof start === "number" && typeof end === "number" && start !== end) {
+        if (typeof start === "number" && typeof end === "number" && start !== end && gleich(el.value.substring(start, end))) {
             el.setRangeText(newText, start, end, "end");
             el.dispatchEvent(new Event("input", { bubbles: true }));
             el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1125,7 +1167,7 @@ function replaceSelectionInPage(newText) {
 
     // Fall 2: contenteditable (Outlook Web, Teams, Gmail, ...)
     const sel = window.getSelection();
-    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed && gleich(sel.toString())) {
         const range = sel.getRangeAt(0);
         const container = range.commonAncestorContainer;
         const host = (container.nodeType === Node.ELEMENT_NODE ? container : container.parentElement);
@@ -1790,6 +1832,17 @@ async function tiSitzungLesen() {
     return tiSitzung;
 }
 
+// Abmelden oder anderes Konto: Sitzung und Antworten der Monitoring-API sowie
+// die gemerkten Kalenderrechte gehoeren zum bisherigen Konto
+async function m365KontoGewechselt() {
+    tiSitzung = null;
+    tiCache.clear();
+    if (chrome.storage.session) {
+        await new Promise((resolve) => chrome.storage.session.remove("tiSitzung", resolve));
+    }
+    await m365StorageSet({ m365KollegenCache: null });
+}
+
 async function tiAnmelden(cfg, neu) {
     if (!neu) {
         const s = await tiSitzungLesen();
@@ -2008,9 +2061,19 @@ async function m365Graph(path, method, body, allowInteractive, extraHeaders) {
     }
     if (!res.ok) {
         const msg = (data.error && data.error.message) ? data.error.message : ("HTTP " + res.status);
-        throw new Error("Microsoft Graph: " + msg);
+        const e = new Error("Microsoft Graph: " + msg);
+        e.status = res.status;
+        e.graphCode = String((data.error && data.error.code) || "");
+        throw e;
     }
     return data;
+}
+
+// Der Termin selbst fehlt (in Outlook geloescht) - am Fehlercode erkannt, nicht
+// am Text. Ein fehlendes Postfach liefert auch 404, zaehlt hier aber nicht.
+function m365TerminFehlt(err) {
+    return !!err && (err.graphCode === "ErrorItemNotFound" ||
+        (err.status === 404 && !/user|mailbox/i.test(String(err.graphCode || ""))));
 }
 
 // Terminobjekt aus dem Termin-Panel -> Graph-Event. Erwartet lokale
@@ -2195,7 +2258,15 @@ async function m365UpdateEvent(q) {
     if (q.subject) {
         felder.subject = String(q.subject);
     }
-    const data = await m365Graph(m365UserPath(q.owner) + "/events/" + encodeURIComponent(id), "PATCH", felder, true);
+    let data = {};
+    try {
+        data = await m365Graph(m365UserPath(q.owner) + "/events/" + encodeURIComponent(id), "PATCH", felder, true);
+    } catch (err) {
+        if (m365TerminFehlt(err)) {
+            throw new Error("Der Termin ist im Kalender nicht mehr vorhanden.");
+        }
+        throw err;
+    }
     return { id: data.id || id, webLink: data.webLink || "" };
 }
 
@@ -2214,7 +2285,7 @@ async function m365DeleteEvent(q) {
             await m365Graph(base, "DELETE", null, true);
         }
     } catch (err) {
-        if (/ErrorItemNotFound|404/.test(String(err && err.message))) {
+        if (m365TerminFehlt(err)) {
             return { ok: true, fehlte: true };
         }
         throw err;
@@ -2472,7 +2543,7 @@ async function m365ProbeCalendar(q) {
         return { readable: true, canEdit: c.canEdit === true, name: String((c.owner && c.owner.name) || "") };
     } catch (err) {
         const msg = String(err && err.message || "");
-        if (/ErrorAccessDenied|Access is denied|403|ErrorItemNotFound|404|ErrorInvalidUser|MailboxNotEnabled/i.test(msg)) {
+        if (err && (err.status === 403 || err.status === 404 || /ErrorAccessDenied|ErrorItemNotFound|ErrorInvalidUser|MailboxNotEnabled/i.test(err.graphCode))) {
             return { readable: false, canEdit: false, name: "", fehler: msg };
         }
         throw err;
@@ -2519,6 +2590,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     throw new Error("Zugriff auf login.microsoftonline.com und graph.microsoft.com wurde nicht erteilt.");
                 }
                 await m365StorageSet({ m365Auth: null });
+                await m365KontoGewechselt();
                 const auth = await m365Authorize(cfg, true, "", true);
                 sendResponse({ ok: true, account: auth.account });
             } else if (msg.type === "m365Reauth") {
@@ -2548,6 +2620,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 sendResponse({ ok: true });
             } else if (msg.type === "m365Logout") {
                 await chrome.storage.local.remove("m365Auth");
+                await m365KontoGewechselt();
                 sendResponse({ ok: true });
             } else if (msg.type === "m365CreateEvent") {
                 sendResponse(Object.assign({ ok: true }, await m365CreateEvent(msg.event)));

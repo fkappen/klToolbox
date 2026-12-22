@@ -1,6 +1,6 @@
 // Version
-// version = "2.15.0"
-// datum   = "2026-12-16"
+// version = "2.16.0"
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Kombinierte Options-Seite: KI-Umformulierer, Ticket-Termin, Ticket-Vorlagen.
@@ -819,8 +819,16 @@ function loadAll() {
     });
 }
 
+// Aus dem Rueckruf von storage.local.set aufrufen: nur dort ist ein
+// Speicherfehler (z. B. Speicher voll) noch abfragbar.
 function flashStatus(id) {
     const el = document.getElementById(id);
+    const err = chrome.runtime.lastError;
+    if (err) {
+        console.error("klToolbox Optionen: Speichern fehlgeschlagen:", err.message);
+        el.textContent = "NICHT gespeichert: " + err.message;
+        return;
+    }
     el.textContent = "Gespeichert ✓";
     setTimeout(() => { el.textContent = ""; }, 2000);
 }
@@ -861,6 +869,19 @@ function saveKi() {
 
 // ---------------------------------------------------------------- Auto-Backup / Restore
 
+// Beide Listen MUESSEN mit background.js uebereinstimmen (dev/Test-Module.js)
+const BACKUP_EXCLUDE = ["configBackups", "kiUsage", "chatHistory", "chatConversations", "chatCurrentId", "clipResult", "clipHistory", "managedDefaultsApplied", "fixDatevSection1",
+    "m365Auth", "m365Termine", "m365Slots", "m365KollegenCache", "m365LetzterFehler", "kltDiag", "faviconMerk", "faviconQuelle", "neuSeit"];
+const NIE_TEILEN = BACKUP_EXCLUDE.concat(["duKontakte", "buchungslinks", "m365KollegenAusgeblendet", "kiConsent"]);
+
+function ohneSchluessel(obj, liste) {
+    const out = Object.assign({}, obj);
+    for (const k of liste) {
+        delete out[k];
+    }
+    return out;
+}
+
 function renderBackups() {
     chrome.storage.local.get({ configBackups: [] }, (s) => {
         const sel = document.getElementById("backupSel");
@@ -898,10 +919,10 @@ function restoreBackup() {
             return;
         }
         const when = new Date(backup.ts).toLocaleString("de-DE");
-        if (!confirm("Konfiguration auf den Stand vom " + when + " zurücksetzen?\n\nDie aktuellen Einstellungen werden mit der Sicherung überschrieben (Chat-Verlauf und Statistik bleiben unberührt).")) {
+        if (!confirm("Konfiguration auf den Stand vom " + when + " zurücksetzen?\n\nDie aktuellen Einstellungen werden mit der Sicherung überschrieben (Microsoft-Anmeldung, Chat-Verlauf und Statistik bleiben unberührt).")) {
             return;
         }
-        chrome.storage.local.set(backup.data, () => {
+        chrome.storage.local.set(ohneSchluessel(backup.data, BACKUP_EXCLUDE), () => {
             flashStatus("statusBackup");
             loadAll();
             updateHostPermissionUi();
@@ -1735,19 +1756,9 @@ function saveSections() {
 
 function exportAllSettings() {
     chrome.storage.local.get(null, (items) => {
-        // Persoenliche Anmeldetokens gehoeren nicht in eine Sicherung, die
-        // an Kollegen weitergegeben wird
-        delete items.m365Auth;
-        delete items.m365Termine;   // Termin-IDs je Ticket sind an den eigenen Kalender gebunden
-        delete items.m365Slots;     // ebenso die vorgemerkten Terminslots
-        delete items.m365KollegenCache;   // Zugriffsrechte sind pro Nutzer verschieden
-        delete items.m365KollegenAusgeblendet;
-        delete items.m365LetzterFehler;   // Diagnose der eigenen Anmeldung
-        delete items.kltDiag;             // Meldungen fuer "Diagnose kopieren" (Popup)
-        delete items.faviconMerk;         // Zwischenstand der Kachel-Symbole dieses Browsers
-        delete items.faviconQuelle;
-        delete items.duKontakte;          // persoenliche "per Du"-Merkliste
-        delete items.buchungslinks;       // zeigen auf die eigene Buchungsseite
+        // Die Datei geht an Kollegen oder in eine Richtlinie: Anmeldung,
+        // Sicherungen, Chats und persoenliche Listen bleiben hier
+        items = ohneSchluessel(items, NIE_TEILEN);
         const payload = {
             _extension: "klToolbox",
             _exportiert: new Date().toISOString(),
@@ -1843,30 +1854,30 @@ function importAllSettings(file, mode) {
         try {
             const data = JSON.parse(String(reader.result));
             // Akzeptiert das Export-Format ({settings: {...}}) und rohe Objekte
-            const settings = (data && typeof data === "object" && data.settings && typeof data.settings === "object")
+            let settings = (data && typeof data === "object" && data.settings && typeof data.settings === "object")
                 ? data.settings
                 : data;
             if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
                 throw new Error("JSON muss ein Einstellungs-Objekt sein.");
             }
-            // Fremde Anmeldetokens niemals uebernehmen
-            delete settings.m365Auth;
-            delete settings.m365Termine;
-            delete settings.m365Slots;
-            delete settings.m365KollegenCache;
-            delete settings.duKontakte;   // fremde "per Du"-Liste nie uebernehmen
-            delete settings.buchungslinks;   // ebenso fremde Buchungslinks
+            // Fremde Anmeldung, Chats, Listen und KI-Zustimmung nie uebernehmen
+            settings = ohneSchluessel(settings, NIE_TEILEN);
             const keys = Object.keys(settings).join(", ");
             if (mode === "replace") {
-                if (!confirm("ÜBERSCHREIBEN: Sämtliche vorhandenen Einstellungen werden GELÖSCHT und durch den Dateiinhalt ersetzt.\n\nNicht in der Datei enthaltene Einstellungen (z. B. API-Keys) gehen dabei verloren!\n\nDie Datei enthält:\n" + keys + "\n\nWirklich fortfahren?")) {
+                if (!confirm("ÜBERSCHREIBEN: Sämtliche vorhandenen Einstellungen werden GELÖSCHT und durch den Dateiinhalt ersetzt.\n\nNicht in der Datei enthaltene Einstellungen (z. B. API-Keys) gehen dabei verloren! Microsoft-Anmeldung, Chats, automatische Sicherungen und persönliche Listen bleiben erhalten.\n\nDie Datei enthält:\n" + keys + "\n\nWirklich fortfahren?")) {
                     return;
                 }
-                // die eigene "per Du"-Merkliste und die Buchungslinks ueberleben das Ueberschreiben
-                chrome.storage.local.get({ duKontakte: [], buchungslinks: [] }, (alt) => {
-                    chrome.storage.local.clear(() => {
-                        settings.duKontakte = Array.isArray(alt.duKontakte) ? alt.duKontakte : [];
-                        settings.buchungslinks = Array.isArray(alt.buchungslinks) ? alt.buchungslinks : [];
-                        chrome.storage.local.set(settings, () => {
+                // Erst schreiben, dann Uebriges entfernen: schlaegt das Schreiben
+                // fehl, ist noch alles da
+                chrome.storage.local.get(null, (alt) => {
+                    chrome.storage.local.set(settings, () => {
+                        if (chrome.runtime.lastError) {
+                            flashStatus("statusSettings");
+                            return;
+                        }
+                        const weg = Object.keys(alt).filter((k) => !NIE_TEILEN.includes(k) &&
+                            !Object.prototype.hasOwnProperty.call(settings, k));
+                        chrome.storage.local.remove(weg, () => {
                             flashStatus("statusSettings");
                             loadAll();
                             updateHostPermissionUi(true);

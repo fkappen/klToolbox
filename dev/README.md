@@ -32,6 +32,13 @@ sonst `-Browser <pfad>`).
 Hell und dunkel werden über die Einstellung `theme` der Erweiterung erzwungen,
 nicht über Browser-Schalter – die greifen im Headless-Modus nicht zuverlässig.
 
+## Test-Module.js, Test-Slots.js
+
+Logikprüfungen ohne Browser: `node dev/Test-Module.js` (Sicherung, Export und
+Import ohne Tokens, Gleichstand der Ausschlusslisten in `background.js` und
+`options.js`, Anrede, Auslastung, Absagen, Chat-Verlauf) und
+`node dev/Test-Slots.js` (Terminslots). Vor jeder Fassung laufen lassen.
+
 ## testseite/ – Ticket-Module ohne Ticketsystem
 
 `testseite/ticket.html` baut ein Ticketfenster nach (nur die Stellen, an denen
@@ -60,6 +67,7 @@ Steuerung über die Adresse (beliebig kombinierbar):
 | `info` | `ansprechpartner` (Standard), `kunde`, `ohne`, `reauth`, `fehler`, `wackelt`, `stumm`, `aus` | Antwort der Monitoring-API; `kunde` = kein Gerät zum Ansprechpartner, nur Arbeitsplätze des Kunden; `ohne` = Kunde in keinem System angelegt (Chips „fehlt“); `wackelt` = die ersten zwei Anfragen scheitern (Klick auf den Hinweis fragt erneut); `stumm` = der Hintergrund-Dienst antwortet gar nicht (nach 20 s Hinweis und Diagnose-Eintrag „Monitoring (Seite)") |
 | `mail` | `neu`, `antwort`, `ohnean`, `ohneleiste` | öffnet das Mail-Fenster; `antwort` mit zitiertem Mailkopf („An:“ im Text); die letzten beiden lösen die Selbstprüfung aus |
 | `ticket` | `ok` (Standard), `ohneleiste`, `ohnenr`, `ohnejoin`, `nurtitel`, `geparkt` | Aufbau des Ticketfensters; `ohneleiste` und `ohnenr` lösen die Selbstprüfung aus (nach etwa 7 s); `ohnejoin` = Knopf „Zusammenführen“ fehlt (Nummer über den Kopier-Knopf), `nurtitel` = Nummer nur im Fenstertitel – beide liefern die Nummer und einen Diagnose-Hinweis |
+| `eintrag` | `1`, `ohnestatus` | Eintragsformular unten im Ticket; gespeicherte Einträge stehen in `KLT_TEST.eintraege`. `ohnestatus` = der Status lässt sich nicht wählen |
 | `mailnr` | Zahl | Ticketnummer hinter dem Betreff im Mail-Fenster (Standard 123456); eine andere prüft die Sperre in „Terminslots“ |
 | `kalender` | `leer` (Standard), `belegt`, `fehler` | eigener Kalender; `fehler` = die zweite Terminanlage scheitert (Terminslots müssen die erste zurücknehmen) |
 | `buchung` | `0` (Standard), `1`, `2` | Anzahl der hinterlegten Buchungslinks (Fenster „Terminslots“, unten) |

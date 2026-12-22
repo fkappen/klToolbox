@@ -24,8 +24,8 @@ param(
 )
 
 #Version
-$version = "2.0.2"
-$datum = "2026-08-14"
+$version = "2.0.3"
+$datum = "2026-12-22"
 $autor = "FK"
 
 Set-StrictMode -Version Latest
@@ -58,6 +58,13 @@ try {
 
     # ------------------------------------------- Defaults-JSON laden (intern)
     $defaultsRaw = Get-Content -LiteralPath $DefaultsPath -Raw -Encoding UTF8
+    # Exporte von vor 3.71.0 enthielten Anmeldedaten und Sicherungen - die
+    # duerfen nicht in eine Richtlinie (fuer alle lesbar)
+    foreach ($gesperrt in @('"m365Auth"', '"configBackups"')) {
+        if ($defaultsRaw.Contains($gesperrt)) {
+            throw "Die Vorgabe-Datei enthaelt persoenliche Daten ($gesperrt). Bitte mit klToolbox 3.71.0 oder neuer exportieren."
+        }
+    }
     $defaultsObj = $defaultsRaw | ConvertFrom-Json
     if ($null -eq $defaultsObj) {
         throw "Defaults-JSON konnte nicht gelesen werden."
@@ -120,7 +127,11 @@ try {
 
         # ExtensionSettings: bestehende Richtlinie mergen statt ueberschreiben
         $ffSettings = $null
-        $existingRaw = (Get-ItemProperty -LiteralPath $ffBase -Name "ExtensionSettings" -ErrorAction SilentlyContinue).ExtensionSettings
+        $existingRaw = ""
+        $existingItem = Get-ItemProperty -LiteralPath $ffBase -Name "ExtensionSettings" -ErrorAction SilentlyContinue
+        if ($null -ne $existingItem) {
+            $existingRaw = [string]$existingItem.ExtensionSettings
+        }
         if (-not [string]::IsNullOrWhiteSpace($existingRaw)) {
             try {
                 $ffSettings = $existingRaw | ConvertFrom-Json

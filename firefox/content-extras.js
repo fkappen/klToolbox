@@ -1,6 +1,6 @@
 // Version
-// version = "1.21.1"  (Modul Ticket-Extras, klToolbox)
-// datum   = "2026-12-15"
+// version = "1.22.0"  (Modul Ticket-Extras, klToolbox)
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Content-Script: Zusatzfunktionen im Ticketsystem, jede einzeln schaltbar
@@ -80,7 +80,13 @@
     // Ticketansicht offen? (Toolbar der Vollbild-Ansicht)
     function ticketToolbar() {
         const tb = klTicketRoot().querySelector(".ap-toolbar--fullscreen-at-top");
-        return (tb && isVisible(tb)) ? tb : null;
+        if (!tb || !isVisible(tb)) {
+            return null;
+        }
+        // Nur geparkte Ticketfenster (reine Titelzeile, ca. 30 px): kein
+        // offenes Ticket, auch wenn ihre Leiste noch im Dokument steht
+        const win = tb.closest(".dhtmlx_window_active, .dhtmlx_window_inactive");
+        return (win && win.getBoundingClientRect().height < 80) ? null : tb;
     }
 
     // Das Ticket-Grid: das sichtbare Grid, das Wartezeit-Anzeigen traegt
@@ -1879,8 +1885,7 @@
         // Fenstertitel, gelten diese Angaben, bis das Fenster die eigenen zeigt.
         let vorab = null;
         if (ziel && tiVorab && Date.now() - tiVorab.at < 60000 && (!kunde || kunde === tiVorab.kunde)) {
-            const titel = fensterTitel(/^Ticket #(\d+)/);
-            if (titel && titel.m[1] === tiVorab.nr) {
+            if (klTicketNr() === tiVorab.nr) {
                 vorab = tiVorab;
                 kunde = vorab.kunde;
             }
@@ -2055,7 +2060,7 @@
             }, 20000);
             const erneut = zeile.dataset.erneut === "1";
             delete zeile.dataset.erneut;
-            chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh, erneut: erneut }, (res) => {
+            const antwort = (res) => {
                 da = true;
                 clearTimeout(wache);
                 if (chrome.runtime.lastError) {
@@ -2082,7 +2087,14 @@
                         }
                     }, rest > 1 ? 2000 : 5000);
                 }
-            });
+            };
+            try {
+                chrome.runtime.sendMessage({ type: "ticketInfo", ref: kunde, contact: roh, erneut: erneut }, antwort);
+            } catch (err) {
+                // sonst ueberschriebe die Wache nach 20 s den Hinweis "Seite neu laden"
+                clearTimeout(wache);
+                throw err;
+            }
         };
         try {
             frage(2);
@@ -2799,8 +2811,16 @@
     }
 
     function cursorRow(grid) {
-        return grid.querySelector("tr.__klt_cursor") || grid.querySelector("tr.rowselected");
+        return grid.querySelector("tr.__klt_cursor:not(.__klt_hidden)") || grid.querySelector("tr.rowselected:not(.__klt_hidden)");
     }
+
+    // Echter Mausklick in die Liste: ab jetzt gilt die angeklickte Zeile, nicht
+    // mehr die mit j/k gewaehlte (eigene Klicks sind nicht isTrusted)
+    document.addEventListener("mousedown", (e) => {
+        if (e.isTrusted && e.target && e.target.closest && e.target.closest(".gridbox")) {
+            document.querySelectorAll("tr.__klt_cursor").forEach((tr) => tr.classList.remove("__klt_cursor"));
+        }
+    }, true);
 
     function bewegeCursor(grid, schritt) {
         const rows = gridRows(grid);
@@ -2904,7 +2924,7 @@
             if (btn) {
                 // "Nicht erreicht" schreibt sofort einen Eintrag - ein
                 // einzelner Tastendruck braucht deshalb eine Rueckfrage
-                if (e.key !== "n" || confirm("Eintrag „Nicht erreicht“ anlegen und speichern?")) {
+                if (e.key !== "n" || confirm("Eintrag „Nicht erreicht“ in Ticket " + (klTicketNr() || "(ohne Nummer)") + " anlegen und speichern?")) {
                     btn.click();
                 }
                 erledigt = true;
@@ -2918,7 +2938,7 @@
                 } else if (e.key === "k") {
                     bewegeCursor(grid, -1);
                     erledigt = true;
-                } else if (e.key === "Enter") {
+                } else if (e.key === "Enter" && !(e.target && e.target.closest && e.target.closest("button, a, [role='button']"))) {
                     erledigt = oeffneCursor(grid);
                 } else if (e.key === "r" && aktiv("ftRoulette")) {
                     dreheRoulette(document.querySelector(".__klt_chips .klt-roul-btn"));
@@ -3138,7 +3158,8 @@
             let relevant = false;
             for (const k of Object.keys(changes)) {
                 if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) {
-                    settings[k] = changes[k].newValue;
+                    // geloeschter Schluessel (Import, Zuruecksetzen) = Standard
+                    settings[k] = changes[k].newValue === undefined ? DEFAULTS[k] : changes[k].newValue;
                     relevant = true;
                 }
             }

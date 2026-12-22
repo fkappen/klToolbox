@@ -6,8 +6,8 @@ param(
 )
 
 #Version
-$version = "2.2.1"
-$datum = "2026-11-26"
+$version = "2.2.2"
+$datum = "2026-12-22"
 $autor = "Felix Kappen"
 
 # Gesamt-Build der klToolbox:
@@ -251,7 +251,10 @@ try {
         $rels = @()
         $page = 1
         do {
-            $chunk = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$slug/releases?per_page=100&page=$page" -UseBasicParsing)
+            # Erst zuweisen, dann @(): PS 5.1 liefert das JSON-Array als EIN Objekt,
+            # @(Invoke-RestMethod ...) haette Count 1 und die Schleife endete zu frueh
+            $antwort = Invoke-RestMethod -Uri "https://api.github.com/repos/$slug/releases?per_page=100&page=$page" -UseBasicParsing
+            $chunk = @($antwort)
             $rels += $chunk
             $page++
         } while ($chunk.Count -eq 100 -and $page -le 20)

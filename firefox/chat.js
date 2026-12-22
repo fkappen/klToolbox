@@ -1,6 +1,6 @@
 // Version
-// version = "2.1.0"  (Modul KI-Chat, klToolbox)
-// datum   = "2026-09-25"
+// version = "2.2.0"  (Modul KI-Chat, klToolbox)
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Chat-Seite mit Unterhaltungs-Verlauf (wie ChatGPT): mehrere Chats in der
@@ -94,8 +94,49 @@ function addBubble(cls, text) {
 
 // ---------------------------------------------------------------- Verlauf
 
+// Der Chat kann mehrfach offen sein (Tabs, Seitenleiste). Vor dem Schreiben
+// deshalb den gespeicherten Stand einarbeiten, sonst gingen die Unterhaltungen
+// der anderen Fenster verloren.
+let bekannt = new Set();      // Kennungen, die zuletzt im Speicher standen
+const geloescht = new Set();  // hier geloescht
+let persistKette = Promise.resolve();
+
+function einarbeiten(gespeichert) {
+    const dort = new Map(gespeichert.filter((c) => c && c.id && Array.isArray(c.messages)).map((c) => [c.id, c]));
+    // anderswo geloescht
+    convos = convos.filter((c) => dort.has(c.id) || !bekannt.has(c.id) || c.id === currentId);
+    for (const [id, c] of dort) {
+        if (geloescht.has(id)) {
+            continue;
+        }
+        const hier = convos.find((x) => x.id === id);
+        if (!hier) {
+            convos.push(c);
+        } else if (c.ts > hier.ts) {
+            // Inhalt tauschen, nicht das Array: "conversation" verweist darauf
+            hier.ts = c.ts;
+            hier.title = c.title;
+            hier.messages.splice(0, hier.messages.length, ...c.messages);
+        }
+    }
+}
+
 function persist() {
-    chrome.storage.local.set({ chatConversations: convos, chatCurrentId: currentId });
+    persistKette = persistKette.then(() => new Promise((resolve) => {
+        chrome.storage.local.get({ chatConversations: [] }, (s) => {
+            einarbeiten(Array.isArray(s.chatConversations) ? s.chatConversations : []);
+            pruneConvos();
+            chrome.storage.local.set({ chatConversations: convos, chatCurrentId: currentId }, () => {
+                if (chrome.runtime.lastError) {
+                    console.error("klToolbox Chat: Verlauf nicht gespeichert:", chrome.runtime.lastError.message);
+                } else {
+                    bekannt = new Set(convos.map((c) => c.id));
+                }
+                renderConvList();
+                resolve();
+            });
+        });
+    }));
 }
 
 function pruneConvos() {
@@ -138,6 +179,7 @@ function renderConvList() {
         del.title = "Unterhaltung löschen";
         del.addEventListener("click", (e) => {
             e.stopPropagation();
+            geloescht.add(c.id);
             convos = convos.filter((x) => x.id !== c.id);
             if (currentId === c.id) {
                 startNew(false);
@@ -305,6 +347,9 @@ async function send() {
     el("send").disabled = true;
 
     ensureConvo(text);
+    // Ziel festhalten: waehrend der Antwort kann eine andere Unterhaltung offen sein
+    const verlauf = conversation;
+    const ziel = currentConvo();
     conversation.push({ role: "user", content: text });
     addBubble("user", text);
     const loading = addBubble("assistant loading", "denkt nach…");
@@ -314,22 +359,24 @@ async function send() {
         payload.provider = providerOverride;
     }
     chrome.runtime.sendMessage(payload, (resp) => {
+        const weg = chrome.runtime.lastError;
         loading.remove();
         busy = false;
         el("send").disabled = false;
         el("input").focus();
 
-        if (chrome.runtime.lastError || !resp || !resp.ok) {
-            conversation.pop(); // User-Nachricht zuruecknehmen, damit Retry sauber ist
-            const err = chrome.runtime.lastError
-                ? chrome.runtime.lastError.message
-                : (resp && resp.error ? resp.error : "keine Antwort");
-            addBubble("error", "Fehler: " + err);
+        const nochOffen = conversation === verlauf;
+        if (weg || !resp || !resp.ok) {
+            verlauf.pop(); // User-Nachricht zuruecknehmen, damit Retry sauber ist
+            const err = weg ? weg.message : (resp && resp.error ? resp.error : "keine Antwort");
+            addBubble("error", (nochOffen ? "Fehler: " : "Fehler in „" + ((ziel && ziel.title) || "anderer Unterhaltung") + "“: ") + err);
             return;
         }
-        conversation.push({ role: "assistant", content: resp.text });
-        addBubble("assistant", resp.text);
-        const c = currentConvo();
+        verlauf.push({ role: "assistant", content: resp.text });
+        if (nochOffen) {
+            addBubble("assistant", resp.text);
+        }
+        const c = ziel;
         if (c) {
             c.ts = Date.now();
             if (c.messages.length > MAX_MSGS) {
@@ -360,6 +407,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     chrome.storage.local.get({ chatConversations: null, chatHistory: null, chatCurrentId: null }, (s) => {
         convos = Array.isArray(s.chatConversations) ? s.chatConversations : [];
+        bekannt = new Set(convos.map((c) => c && c.id));
         // Migration: alter Einzel-Verlauf (chatHistory) -> eigene Unterhaltung
         if (!Array.isArray(s.chatConversations) && Array.isArray(s.chatHistory) && s.chatHistory.length > 0) {
             convos = [{ id: "c-migration", title: "Bisheriger Verlauf", ts: Date.now(), messages: s.chatHistory }];

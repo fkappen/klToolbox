@@ -1,6 +1,6 @@
 // Version
-// version = "1.21.0"
-// datum   = "2026-12-16"
+// version = "1.22.0"
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Content-Script: Vorlagen-Button im Mail-Fenster des Ticketsystems
@@ -423,13 +423,13 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         const datum = now.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
         const zeit = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
         // per Du: "Hallo Armin," statt "Guten Tag Herr Müller,"
-        const du = duVorname(editor);
+        const du = duAlle(editor);
         let out = text
             .replace(/\{gruss\}/gi, du ? "Hallo" : tagesGruss())
             .replace(/\{datum\}/gi, datum)
             .replace(/\{zeit\}/gi, zeit + " Uhr");
         if (/\{anrede\}/i.test(out)) {
-            const anrede = buildAnrede(editor);
+            const anrede = mehrereEmpfaenger(editor) ? "zusammen" : buildAnrede(editor);
             // Ohne Empfaenger faellt der Platzhalter samt fuehrendem
             // Leerzeichen weg: "{gruss} {anrede}," -> "Guten Tag,"
             out = out.replace(/ ?\{anrede\}/gi, anrede ? " " + anrede : "");
@@ -616,11 +616,35 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         return editor ? duVonRaw(extractRecipient(editor)) : "";
     }
 
+    // Mehrere Empfaenger: "zusammen" statt nur den ersten anzureden; per Du nur,
+    // wenn es fuer alle gilt
+    function mehrereEmpfaenger(editor) {
+        return !!editor && extractRecipients(editor).length > 1;
+    }
+
+    function duAlle(editor) {
+        const alle = editor ? extractRecipients(editor) : [];
+        return alle.length > 0 && alle.every((raw) => !!duVonRaw(raw));
+    }
+
     function duVonRaw(raw) {
         if (ft.ftDu === false || !raw || !klDuIst(raw, klDuKunde())) {
             return "";
         }
         return klDuNorm(raw).vorname;
+    }
+
+    const TITEL = /^(dr|prof|dipl|mag|med)\.?$/i;
+    const NAMENSZUSATZ = /^(von|van|vom|zu|zum|zur|de|del|della|den|der|di|da|dos|ten|ter|el|al|le|la)$/i;
+
+    // Nachname samt Namenszusatz: "Anna von Berg" -> "von Berg"
+    function nachnameAus(teile) {
+        for (let i = 1; i < teile.length - 1; i++) {
+            if (NAMENSZUSATZ.test(teile[i])) {
+                return teile.slice(i).join(" ");
+            }
+        }
+        return teile[teile.length - 1];
     }
 
     function buildAnrede(editor) {
@@ -667,7 +691,23 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         if (komma) {
             name = komma[2].trim() + " " + komma[1].trim();
         }
-        const tokens = name.split(/\s+/).filter((t) => !/^(dr|prof|dipl|mag|med)\.?$/i.test(t));
+        // Zusatz hinter einem Trennzeichen ("Anna Schmidt | Kanzlei Meier",
+        // "Thomas Müller - Muster GmbH") oder eine Firma statt einer Person:
+        // das letzte Wort ist dann nicht der Nachname -> auswaehlen lassen
+        const firma = /(^|\s)(gmbh|ag|kg|ohg|ug|gbr|mbh|mbb|partg|e\.\s?v\.|e\.\s?k\.|kanzlei|steuerberat\S*|rechtsanw\S*|support|team|buchhaltung|info|zentrale)(?=\s|$)/i;
+        const stuecke = name.split(/\s*\|\s*|\s+[\/\u2013\u2014-]\s+/).map((t) => t.trim()).filter(Boolean);
+        if (stuecke.length > 1 || firma.test(name)) {
+            const personen = stuecke.filter((t) => !firma.test(t));
+            const vorschlaege = [];
+            for (const p of personen) {
+                const teile = p.split(/\s+/).filter((t) => !TITEL.test(t));
+                if (teile.length > 1) {
+                    vorschlaege.push("Herr " + nachnameAus(teile), "Frau " + nachnameAus(teile), p);
+                }
+            }
+            return offen(personen[0] || name, vorschlaege.concat(name));
+        }
+        const tokens = name.split(/\s+/).filter((t) => !TITEL.test(t));
         if (tokens.length < 2) {
             // nur ein Namensteil: Vor- oder Nachname? -> auswaehlen lassen
             const einer = tokens[0] || name;
@@ -679,7 +719,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         const kandidaten = vorname.indexOf("-") > 0
             ? [vorname, vorname.split("-")[0]]
             : [vorname];
-        const nachname = tokens[tokens.length - 1];
+        const nachname = nachnameAus(tokens);
         const wahl = ["Herr " + nachname, "Frau " + nachname, name];
         // Ohne Komma ist bei zwei Namensteilen auch die Reihenfolge offen
         // ("Stephani Daniel"): den ersten Teil zusaetzlich als Nachnamen anbieten
@@ -864,7 +904,15 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 el.focus();
                 const before = contentLength(el);
 
-                restoreSelection(el);
+                // Ist Text markiert, ersetzt ihn die Vorlage - der Inhalt kann
+                // dabei kuerzer werden. Dann zaehlt jede Aenderung als Erfolg,
+                // sonst wuerde mehrfach eingefuegt.
+                const auswahl = restoreSelection(el);
+                const ersetzt = !!auswahl && auswahl.toString().length > 0;
+                const vorher = el.innerText || el.textContent || "";
+                const drin = () => (ersetzt
+                    ? (el.innerText || el.textContent || "") !== vorher
+                    : contentLength(el) > before);
                 let stage = "";
 
                 // CKEditor 5 (Ticketsystem): verwirft insertText grundsaetzlich,
@@ -877,7 +925,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                     } catch (err) {
                         console.warn("Ticket-Vorlagen: insertText-Fehler:", err);
                     }
-                    if (contentLength(el) > before) {
+                    if (drin()) {
                         stage = "insertText";
                     }
                 }
@@ -885,7 +933,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 if (!stage) {
                     restoreSelection(el);
                     tryPasteEvent(el, text);
-                    if (contentLength(el) > before) {
+                    if (drin()) {
                         stage = "paste-event";
                     }
                 }
@@ -893,7 +941,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 if (!stage) {
                     restoreSelection(el);
                     insertLineByLine(text);
-                    if (contentLength(el) > before) {
+                    if (drin()) {
                         stage = "zeilenweise";
                     }
                 }
@@ -901,7 +949,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
                 if (!stage) {
                     const range = restoreSelection(el);
                     insertViaDom(range, window.getSelection(), text);
-                    if (contentLength(el) > before) {
+                    if (drin()) {
                         stage = "dom";
                     }
                 }
@@ -921,7 +969,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
 
                 // Nachpruefung: React-basierte Editoren verwerfen fremde DOM-/
                 // Pipeline-Eingaben teils beim naechsten Rendern wieder.
-                scheduleWipeCheck(el, before, text);
+                scheduleWipeCheck(el, drin, text);
             } catch (err) {
                 console.error("Ticket-Vorlagen: Einfügen fehlgeschlagen:", err);
                 copyToClipboard(text);
@@ -947,7 +995,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         if (lastRange && editor.contains(lastRange.startContainer)) {
             lastRange.collapse(false);
         }
-        insertTemplate(bau(!!duVorname(editor)));
+        insertTemplate(bau(duAlle(editor)));
         return true;
     };
 
@@ -970,9 +1018,9 @@ chrome.storage.onChanged.addListener(function (ch, area) {
 
     // Nachpruefung nach ~0,7s: Hat der Editor den Text wieder verworfen?
     // Falls ja: Paste-Event nachschieben, sonst Zwischenablage als Rettung.
-    function scheduleWipeCheck(el, before, text) {
+    function scheduleWipeCheck(el, drin, text) {
         setTimeout(() => {
-            if (contentLength(el) > before) {
+            if (drin()) {
                 return; // Text ist noch da - alles gut
             }
             console.warn("Ticket-Vorlagen: Editor hat den eingefügten Text wieder verworfen (vermutlich React-State). Versuche Paste-Event…");
@@ -980,7 +1028,7 @@ chrome.storage.onChanged.addListener(function (ch, area) {
             restoreSelection(el);
             tryPasteEvent(el, text);
             setTimeout(() => {
-                if (contentLength(el) > before) {
+                if (drin()) {
                     console.info("Ticket-Vorlagen: eingefügt via paste-event (2. Versuch nach Verwerfen)");
                 } else {
                     copyToClipboard(text);
@@ -1449,26 +1497,42 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         btn.__busy = true;
         const old = btn.__kltIcon;
         klIconText(btn, "sparkles", "entwirft…");
-        chrome.runtime.sendMessage({ type: "kiDraft", history: history, du: !!duVorname(btn.__editor) }, (resp) => {
+        // Der Editor von JETZT ist das Ziel - auch wenn waehrend der Wartezeit
+        // ein anderes Mail-Fenster aufgeht
+        const editor = btn.__editor || null;
+        const du = duAlle(editor);
+        const fertig = () => {
             btn.__busy = false;
             klIconRestore(btn, old);
-            if (chrome.runtime.lastError || !resp || !resp.ok) {
-                const err = chrome.runtime.lastError
-                    ? chrome.runtime.lastError.message
-                    : (resp && resp.error ? resp.error : "keine Antwort");
-                showHint("KI-Antwort fehlgeschlagen: " + err);
-                return;
-            }
-            // Anrede deterministisch selbst voranstellen (kein KI-Raten)
-            ladeVornamen().then(() => {
-                const anrede = buildAnrede(btn.__editor);
-                const greeting = duVorname(btn.__editor)
-                    ? "Hallo " + anrede + ","
-                    : (anrede ? "Guten Tag " + anrede + "," : "Guten Tag,");
-                panelEditor = btn.__editor || null;
-                insertTemplate(greeting + "\n\n" + String(resp.text).trim());
+        };
+        try {
+            chrome.runtime.sendMessage({ type: "kiDraft", history: history, du: du }, (resp) => {
+                const weg = chrome.runtime.lastError;
+                fertig();
+                if (weg || !resp || !resp.ok) {
+                    showHint("KI-Antwort fehlgeschlagen: " + (weg ? weg.message : (resp && resp.error ? resp.error : "keine Antwort")));
+                    return;
+                }
+                const text = String(resp.text).trim();
+                if (editor && !editor.isConnected) {
+                    navigator.clipboard.writeText(text).then(
+                        () => showHint("Das Mail-Fenster ist nicht mehr offen - der KI-Entwurf liegt in der Zwischenablage (Strg+V)."),
+                        () => showHint("Das Mail-Fenster ist nicht mehr offen - der KI-Entwurf wurde nicht eingefügt."));
+                    return;
+                }
+                // Anrede deterministisch selbst voranstellen (kein KI-Raten)
+                ladeVornamen().then(() => {
+                    const anrede = mehrereEmpfaenger(editor) ? "zusammen" : buildAnrede(editor);
+                    const greeting = (du ? "Hallo" : "Guten Tag") + (anrede ? " " + anrede : "") + ",";
+                    panelEditor = editor;
+                    insertTemplate(greeting + "\n\n" + text);
+                });
             });
-        });
+        } catch (err) {
+            console.warn("klToolbox: KI-Antwort nicht abrufbar:", err);
+            fertig();
+            showHint("Die Erweiterung wurde aktualisiert - bitte die Seite neu laden (F5).");
+        }
     }
 
     function buildFloatingButton() {
@@ -1549,7 +1613,12 @@ chrome.storage.onChanged.addListener(function (ch, area) {
         gear.title = "Vorlagen verwalten (Extension-Optionen)";
         klIconText(gear, "settings", "", 15);
         gear.addEventListener("click", () => {
-            window.open(chrome.runtime.getURL("options.html"), "_blank");
+            try {
+                chrome.runtime.sendMessage({ type: "m365OpenOptions" });
+            } catch (err) {
+                console.warn("klToolbox: Optionen nicht aufrufbar:", err);
+                showHint("Die Erweiterung wurde aktualisiert - bitte die Seite neu laden (F5).");
+            }
         });
         head.appendChild(gear);
 
@@ -1576,7 +1645,9 @@ chrome.storage.onChanged.addListener(function (ch, area) {
 
         // Schliessen per Escape oder Klick ausserhalb
         const onKey = (e) => {
-            if (e.key === "Escape") {
+            if (!panel.isConnected) {
+                document.removeEventListener("keydown", onKey, true);
+            } else if (e.key === "Escape") {
                 closePanel();
                 document.removeEventListener("keydown", onKey, true);
             }
@@ -1587,7 +1658,10 @@ chrome.storage.onChanged.addListener(function (ch, area) {
             const onDocClick = (e) => {
                 const t = e.target;
                 const onButton = t && t.closest && t.closest("#__vorlagen_btn, .__vorlagen_tbtn");
-                if (!panel.contains(t) && !onButton) {
+                if (!panel.isConnected) {
+                    // schon anders geschlossen: nicht das naechste Panel zumachen
+                    document.removeEventListener("mousedown", onDocClick, true);
+                } else if (!panel.contains(t) && !onButton) {
                     closePanel();
                     document.removeEventListener("mousedown", onDocClick, true);
                 }

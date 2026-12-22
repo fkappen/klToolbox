@@ -535,7 +535,7 @@
 
     <fieldset>
         <legend>Anrede-Erkennung</legend>
-        <p class="hint">Für <code>{anrede}</code> und den „👋 Anrede“-Knopf sind rund 1.500 Vornamen hinterlegt (deutsch, türkisch, polnisch, russisch, südosteuropäisch, italienisch, arabisch, niederländisch, skandinavisch, griechisch, rumänisch, spanisch). Wird ein Vorname nicht erkannt oder falsch zugeordnet, kann er hier ergänzt werden — <b>eigene Einträge haben Vorrang</b>. Mehrere Namen mit Komma, Leerzeichen oder Zeilenumbruch trennen; Groß-/Kleinschreibung und Umlaute sind egal.</p>
+        <p class="hint">Für <code>{anrede}</code> und den „👋 Anrede“-Knopf sind rund 10.000 Vornamen hinterlegt (deutsch, türkisch, polnisch, russisch, südosteuropäisch, italienisch, arabisch, niederländisch, skandinavisch, griechisch, rumänisch, spanisch). Wird ein Vorname nicht erkannt oder falsch zugeordnet, kann er hier ergänzt werden — <b>eigene Einträge haben Vorrang</b>. Mehrere Namen mit Komma, Leerzeichen oder Zeilenumbruch trennen; Groß-/Kleinschreibung und Umlaute sind egal.</p>
 
         <label for="eigeneVornamenW">Eigene weibliche Vornamen</label>
         <textarea id="eigeneVornamenW" style="min-height:60px" placeholder="z. B. Alexa, Marleen"></textarea>
@@ -597,14 +597,14 @@
     <h2>MS Account Cleaner</h2>
     <label for="cleanerWhitelist">Whitelist – diese Konten werden NIE entfernt</label>
     <textarea id="cleanerWhitelist" style="min-height:80px;" placeholder="max.mustermann@firma.de&#10;@firma.de"></textarea>
-    <div class="hint">Ein Eintrag pro Zeile. Exakte E-Mail-Adresse schützt ein Konto, ein Teilstring wie <code>@firma.de</code> schützt alle Konten der Domain. Groß-/Kleinschreibung egal. Konten „Mit Windows verbunden“ sind immer geschützt.</div>
+    <div class="hint">Ein Eintrag pro Zeile. Exakte E-Mail-Adresse schützt ein Konto, ein Teilstring wie <code>@firma.de</code> schützt alle Konten der Domain. Groß-/Kleinschreibung egal. Konten „Mit Windows verbunden“ werden ausgelassen, sofern die Anmeldeseite sie so kennzeichnet; sicher geschützt sind sie nur über diese Liste.</div>
     <div class="toolbar">
         <button id="saveCleaner" class="primary">Cleaner-Einstellungen speichern</button><span id="statusCleaner" class="status"></span>
     </div>
 
     <!-- ================================================== Sicherung -->
     <h2>Sicherung (alle Einstellungen)</h2>
-    <p class="hint">Exportiert sämtliche Einstellungen aller Module als eine JSON-Datei — inklusive API-Keys, Vorlagen und Termin-Konfiguration. Zum Verteilen im Team oder als Backup. Beim Import gibt es zwei Modi: <b>Aktualisieren</b> führt zusammen (nur die in der Datei enthaltenen Einstellungen werden ersetzt, alles übrige — z. B. API-Keys — bleibt erhalten), <b>Überschreiben</b> ersetzt sämtliche Einstellungen durch den Dateiinhalt.</p>
+    <p class="hint">Exportiert sämtliche Einstellungen aller Module als eine JSON-Datei — inklusive API-Keys, Vorlagen und Termin-Konfiguration. <b>Nicht</b> enthalten sind Microsoft-Anmeldung, gemerkte Termine, automatische Sicherungen, Chats, Statistik, Per-Du-Liste, Buchungslinks und die KI-Zustimmung. Zum Verteilen im Team oder als Backup. Beim Import gibt es zwei Modi: <b>Aktualisieren</b> führt zusammen (nur die in der Datei enthaltenen Einstellungen werden ersetzt, alles übrige — z. B. API-Keys — bleibt erhalten), <b>Überschreiben</b> ersetzt sämtliche Einstellungen durch den Dateiinhalt (die genannten persönlichen Daten bleiben auch dann erhalten).</p>
 
     <div class="toolbar">
         <button id="settingsExport" class="primary">Alle Einstellungen exportieren</button>
@@ -619,7 +619,7 @@
         <button id="backupRestore" class="secondary">Sicherung wiederherstellen</button>
         <span id="statusBackup" class="status"></span>
     </div>
-    <p class="hint">Automatische Sicherung: einmal täglich wird die komplette Konfiguration (inkl. API-Keys, ohne Chat-Verlauf/Statistik) lokal gesichert — 30 Tage Aufbewahrung. Wiederherstellen überschreibt die aktuellen Einstellungen mit dem gewählten Stand.</p>
+    <p class="hint">Automatische Sicherung: einmal täglich wird die komplette Konfiguration (inkl. API-Keys, ohne Microsoft-Anmeldung, gemerkte Termine, Chat-Verlauf und Statistik) lokal gesichert — 30 Tage Aufbewahrung. Wiederherstellen überschreibt die aktuellen Einstellungen mit dem gewählten Stand.</p>
 
     <div class="toolbar" id="grantHostRow" style="display:none;">
         <button id="grantHost" class="primary">Zugriff auf Ticketsystem erlauben</button>

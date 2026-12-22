@@ -46,8 +46,8 @@ param(
 )
 
 #Version
-$version = "1.2.0"
-$datum = "2026-09-08"
+$version = "1.2.1"
+$datum = "2026-12-22"
 $autor = "FK"
 
 <#
@@ -129,7 +129,7 @@ function Merge-ExtensionSettings {
     $obj = $null
     if (-not [string]::IsNullOrWhiteSpace($Existing)) {
         try {
-            $obj = $Existing.TrimStart([char]0xFEFF) | ConvertFrom-Json
+            $obj = $Existing.TrimStart([char]0xFEFF).TrimEnd([char]0) | ConvertFrom-Json
         }
         catch {
             Write-Warning "Vorhandene ExtensionSettings in der GPO sind kein gueltiges JSON und werden ersetzt (alter Wert im Verbose-Log)."
@@ -167,7 +167,15 @@ try {
     if (-not (Test-Path -LiteralPath $DefaultsPath)) {
         throw "Vorgabe-Datei nicht gefunden: $DefaultsPath"
     }
-    $defaultsObj = Get-Content -LiteralPath $DefaultsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $defaultsRaw = [string](Get-Content -LiteralPath $DefaultsPath -Raw -Encoding UTF8)
+    # Exporte von vor 3.71.0 enthielten Anmeldedaten und Sicherungen - die
+    # duerfen nicht in eine Richtlinie (fuer alle lesbar)
+    foreach ($gesperrt in @('"m365Auth"', '"configBackups"')) {
+        if ($defaultsRaw.Contains($gesperrt)) {
+            throw "Die Vorgabe-Datei enthaelt persoenliche Daten ($gesperrt). Bitte mit klToolbox 3.71.0 oder neuer exportieren."
+        }
+    }
+    $defaultsObj = $defaultsRaw | ConvertFrom-Json
     if ($null -eq $defaultsObj) {
         throw "Vorgabe-Datei konnte nicht als JSON gelesen werden."
     }

@@ -28,7 +28,9 @@ Die folgenden Daten verbleiben **ausschließlich lokal im Browser**
 - die Unterhaltungen des KI-Chats (30 Tage Aufbewahrung, einzeln löschbar)
 - eine lokale Token-Verbrauchsstatistik der KI-Funktionen (Aufbewahrung 1 Jahr)
 - der Clipper-Verlauf (Titel/URL geclippter Artikel, 30 Tage)
-- automatische lokale Konfigurations-Sicherungen (30 Tage, zum Wiederherstellen)
+- automatische lokale Konfigurations-Sicherungen (30 Tage, zum Wiederherstellen;
+  ohne Microsoft-Anmeldung, wird nicht exportiert)
+- die „per Du“-Liste (Namen von Ansprechpartnern, wird nicht exportiert)
 
 Der **Artikel-Clipper** bereinigt die aktuelle Seite auf ausdrückliche
 Nutzeraktion vollständig **lokal** (Extraktion mit der mitgelieferten
@@ -198,6 +200,8 @@ auf die **für den Nutzer sichtbaren Kernfunktionen** der Erweiterung
 | `clipboardWrite` | Fallback: Ergebnis in die Zwischenablage kopieren |
 | optionale Host-Berechtigung | Zugriff auf das vom Nutzer konfigurierte Ticketsystem — nur nach ausdrücklicher Zustimmung, nur für diese eine Website |
 | `sidePanel` (Chromium) | optionale Seitenleisten-Darstellung |
+| `alarms` | Erneuerung der optionalen Microsoft-365-Anmeldung im Hintergrund |
+| `favicon` (Chromium) | Symbole der Schnellzugriffe aus dem Browser anzeigen |
 | `identity` | optionale Microsoft-365-Anmeldung über den Microsoft-Anmeldedialog (OAuth 2.0); nur nach Einrichtung durch den Nutzer |
 | optionale Hosts `login.microsoftonline.com`, `graph.microsoft.com` | Token-Abruf und Kalenderzugriff für die optionale Microsoft-365-Anbindung — erst beim Klick auf „Verbinden“ angefordert |
 | optionaler Host der Monitoring-Schnittstelle | Abruf von Gerät und Monitoring-Fehlern für die optionale Monitoring-Anbindung — nur die vom Nutzer hinterlegte Adresse, erst beim Klick auf „Zugriff erlauben und testen“ angefordert |

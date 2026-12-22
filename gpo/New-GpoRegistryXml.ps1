@@ -22,8 +22,8 @@ param(
 )
 
 #Version
-$version = "1.0.1"
-$datum = "2026-08-14"
+$version = "1.1.0"
+$datum = "2026-12-22"
 $autor = "FK"
 
 Set-StrictMode -Version Latest
@@ -33,7 +33,15 @@ $updatesUrl = "https://raw.githubusercontent.com/fkappen/klToolbox/main/releases
 
 try {
     # ------------------------------------------- Eingaben
-    $defaultsObj = Get-Content -LiteralPath $DefaultsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $defaultsRaw = [string](Get-Content -LiteralPath $DefaultsPath -Raw -Encoding UTF8)
+    # Exporte von vor 3.71.0 enthielten Anmeldedaten und Sicherungen - die
+    # duerfen nicht in eine Richtlinie (fuer alle lesbar)
+    foreach ($gesperrt in @('"m365Auth"', '"configBackups"')) {
+        if ($defaultsRaw.Contains($gesperrt)) {
+            throw "Die Vorgabe-Datei enthaelt persoenliche Daten ($gesperrt). Bitte mit klToolbox 3.71.0 oder neuer exportieren."
+        }
+    }
+    $defaultsObj = $defaultsRaw | ConvertFrom-Json
     if ($null -eq $defaultsObj) {
         throw "Defaults-JSON konnte nicht gelesen werden."
     }

@@ -38,12 +38,12 @@ werden die Ticket-Module dort per `scripting.registerContentScripts` aktiv.
 intern verteilt.
 
 **Alternativ — ohne Store („Bypass“, keine automatischen Updates):**
-1. ZIP `kl-toolbox-chromium-v<version>.zip` aus [`releases/`](releases/) entpacken
+1. ZIP `kl-toolbox-chromium-v<version>.zip` aus dem aktuellen [GitHub-Release](../../releases) entpacken
 2. `chrome://extensions` → „Entwicklermodus“ → „Entpackte Erweiterung laden“
 
 ### Firefox
 
-Aktuelle `kl-toolbox-firefox-v<version>.xpi` aus [`releases/`](releases/) in
+Aktuelle `kl-toolbox-firefox-v<version>.xpi` aus dem aktuellen [GitHub-Release](../../releases) in
 Firefox öffnen. Updates kommen danach automatisch über dieses Repo
 (`releases/updates.json`). Die .xpi ist von Mozilla signiert (AMO, „Nicht gelistet“).
 
@@ -74,10 +74,10 @@ Build-All.ps1 Build: firefox/ synchronisieren, ZIPs bauen, updates.json erzeugen
 ## Build & Release
 
 1. Version in `chromium/manifest.json` erhöhen, `.\Build-All.ps1` ausführen
-2. `releases/kl-toolbox-chromium-v<ver>.zip` in der Chrome-Devconsole einreichen
-3. `releases/kl-toolbox-firefox-v<ver>.zip` bei AMO hochladen („Nicht gelistet“),
+2. `dist/kl-toolbox-chromium-v<ver>.zip` in der Chrome-Devconsole einreichen
+3. `dist/kl-toolbox-firefox-v<ver>.zip` bei AMO hochladen („Nicht gelistet“),
    signierte .xpi als `kl-toolbox-firefox-v<ver>.xpi` nach `dist/` legen
-4. `Build-All.ps1` erneut → .xpi wandert nach `releases/`, `updates.json` wird erzeugt
+4. `Build-All.ps1 -Release` → GitHub-Release mit ZIPs und .xpi, `updates.json` wird erzeugt
 5. Committen und pushen — das Repo muss öffentlich bleiben (Firefox-Update-Check ist anonym)
 
 ## Datenquellen der Anrede-Erkennung

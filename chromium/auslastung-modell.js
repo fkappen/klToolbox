@@ -114,9 +114,10 @@
       if (wh && whTz === tz) {
         var ws = parseTime(wh.startTime), we = parseTime(wh.endTime);
         if (ws !== null && we !== null && we > ws) { work = [ws, we]; fromDefault = false; }
-        if (Array.isArray(wh.daysOfWeek) && wh.daysOfWeek.length) workday = wh.daysOfWeek.indexOf(weekday(dateISO)) !== -1;
       }
-      // Andere Zone (z. B. customTimeZone): nicht umrechnen, Standardzeit nehmen und markieren.
+      // Die Arbeitstage gelten unabhaengig von der Zone
+      if (wh && Array.isArray(wh.daysOfWeek) && wh.daysOfWeek.length) workday = wh.daysOfWeek.indexOf(weekday(dateISO)) !== -1;
+      // Andere Zone (z. B. customTimeZone): Uhrzeiten nicht umrechnen, Standardzeit nehmen.
       out[id] = { items: items, work: work, workday: workday, workFromDefault: fromDefault, error: null };
     });
     return out;
@@ -159,8 +160,15 @@
     }
     var span = we - ws;
     var cur = blockedAt(m.items, now);
-    var tone, text, until = null;
-    if (cur && cur.status === 'oof') { tone = 'oof'; text = 'abwesend'; }
+    var tone, text, until = null, restWeg = false;
+    if (cur && cur.status === 'oof') {
+      // Nur bis Dienstende abwesend heisst "abwesend"; sonst mit Uhrzeit
+      tone = 'oof';
+      until = cur.end;
+      for (var g = 0; g < 50; g++) { var nx = blockedAt(m.items, until + 1e-6); if (!nx || nx.status !== 'oof') break; until = nx.end; }
+      restWeg = until >= we - 1e-9;
+      text = restWeg ? 'abwesend' : 'abwesend bis ' + fmt(until);
+    }
     else if (!m.workday) { tone = 'off'; text = 'kein Arbeitstag'; }
     else if (cur) {
       until = cur.end;
@@ -177,9 +185,9 @@
     }
     if (!m.workday) free = 0;
     var load = span > 0 ? booked / span : null;
-    var summary = tone === 'oof' ? 'ganztägig abwesend'
+    var summary = restWeg ? (cur.start <= ws + 1e-9 ? 'ganztägig abwesend' : 'abwesend bis Dienstende')
       : text + ', heute noch ' + fmtHours(free) + ' frei' + (load !== null ? ', ' + Math.round(load * 100) + ' % gebucht' : '');
-    return { tone: tone, statusText: text, until: until, freeHours: free, bookedHours: booked, load: load, summary: summary };
+    return { tone: tone, statusText: text, until: until, freeHours: free, bookedHours: booked, load: load, summary: summary, restWeg: restWeg };
   }
 
   return {

@@ -57,6 +57,11 @@
         <p>Der Drucker im Empfang druckt seit heute Morgen nicht mehr.</p>
         <button type="button" class="ap-button" id="mailauf">E-Mail schreiben</button>
     </div>
+    <div class="verlauf" id="eintragsformular" hidden>
+        <div class="feld"><div>Status:</div><div class="ap-select" id="eintragstatus">Neu</div></div>
+        <div class="ck-editor__editable" contenteditable="true" id="eintrageditor"><p><br></p></div>
+        <button type="button" class="ap-button" id="eintragspeichern">Speichern</button>
+    </div>
 </div>
 
 <pre id="protokoll">lädt …</pre>
@@ -93,6 +98,32 @@ if (ticketFall === "geparkt") {
 }
 if (P.get("info") === "kunde") {
     document.getElementById("ansprechpartner").value = "Benachrichtigung";
+}
+
+// eintrag = 1 | ohnestatus : Eintragsformular unten im Ticket. Gespeicherte
+// Eintraege stehen in KLT_TEST.eintraege (Status, Text)
+KLT_TEST.eintraege = [];
+if (P.get("eintrag")) {
+    document.getElementById("eintragsformular").hidden = false;
+    const st = document.getElementById("eintragstatus");
+    const ee = document.getElementById("eintrageditor");
+    if (P.get("eintrag") !== "ohnestatus") {
+        st.addEventListener("click", () => {
+            const li = document.createElement("div");
+            li.className = "one-liner";
+            li.textContent = "Termin vereinbart";
+            li.addEventListener("click", () => { st.textContent = li.textContent; li.remove(); });
+            document.body.appendChild(li);
+        });
+    }
+    ee.addEventListener("paste", (e) => {
+        e.preventDefault();
+        document.execCommand("insertHTML", false, e.clipboardData.getData("text/html"));
+    });
+    document.getElementById("eintragspeichern").addEventListener("click", () => {
+        KLT_TEST.eintraege.push({ status: st.textContent, text: ee.innerText.trim() });
+        ee.innerHTML = "<p><br></p>";
+    });
 }
 
 // mail = neu | antwort | ohnean | ohneleiste

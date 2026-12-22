@@ -197,7 +197,7 @@
     <table>
         <tr><th>Platzhalter</th><th>Wird ersetzt durch</th></tr>
         <tr><td><code>{gruss}</code></td><td>„Guten Morgen“ (bis 11 Uhr), „Guten Tag“ (bis 18 Uhr), „Guten Abend“</td></tr>
-        <tr><td><code>{anrede}</code></td><td>„Frau/Herr Nachname“ aus dem An-Feld. Erkannt werden rund 10.000 Vornamen; auch „Nachname, Vorname“ und Doppelnamen („Karl-Heinz“ → Herr), Umlaute und Titel spielen keine Rolle. Bei unbekannten und bei geschlechtsneutralen Vornamen wird bewusst <b>nicht geraten</b>, sondern der volle Name gesetzt; kein Empfänger → entfällt</td></tr>
+        <tr><td><code>{anrede}</code></td><td>„Frau/Herr Nachname“ aus dem An-Feld. Erkannt werden rund 10.000 Vornamen; auch „Nachname, Vorname“ und Doppelnamen („Karl-Heinz“ → Herr), Umlaute und Titel spielen keine Rolle. Bei unbekannten und bei geschlechtsneutralen Vornamen wird bewusst <b>nicht geraten</b>, sondern der volle Name gesetzt; mehrere Empfänger → „zusammen“; kein Empfänger → entfällt</td></tr>
         <tr><td><code>{datum}</code></td><td>heutiges Datum</td></tr>
         <tr><td><code>{zeit}</code></td><td>aktuelle Uhrzeit</td></tr>
     </table>
@@ -305,9 +305,9 @@
 
     <h2 id="sicherung">Sicherung &amp; Verwaltung</h2>
     <ul>
-        <li><b>Export:</b> alle Einstellungen (inkl. API-Keys) als JSON-Datei — als Backup oder zur Team-Verteilung.</li>
+        <li><b>Export:</b> alle Einstellungen (inkl. API-Keys) als JSON-Datei — als Backup oder zur Team-Verteilung. Nicht enthalten: Microsoft-Anmeldung, gemerkte Termine, automatische Sicherungen, Chats, Statistik, Per-Du-Liste, Buchungslinks und die KI-Zustimmung.</li>
         <li><b>Importieren (aktualisieren):</b> führt zusammen — nur Schlüssel aus der Datei werden ersetzt, API-Keys bleiben erhalten.</li>
-        <li><b>Importieren (überschreiben):</b> ersetzt sämtliche Einstellungen durch den Dateiinhalt (Vorsicht: nicht enthaltene Schlüssel, z. B. API-Keys, gehen verloren).</li>
+        <li><b>Importieren (überschreiben):</b> ersetzt sämtliche Einstellungen durch den Dateiinhalt (Vorsicht: nicht enthaltene Schlüssel, z. B. API-Keys, gehen verloren). Die beim Export genannten persönlichen Daten bleiben erhalten.</li>
         <li><b>Automatische Sicherung:</b> täglich wird die Konfiguration lokal gesichert (30 Tage) — Wiederherstellung über die Auswahl im Sicherungs-Bereich.</li>
         <li><b>Alles zurücksetzen:</b> neutraler Auslieferungszustand inkl. Widerruf der Ticketsystem-Berechtigung.</li>
         <li><b>Status:</b> ganz oben in den Optionen — zeigt Version, API-Key, Ticketsystem-Berechtigung, Module und GPO-Vorgaben auf einen Blick.</li>

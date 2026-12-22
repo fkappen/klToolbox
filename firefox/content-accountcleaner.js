@@ -1,5 +1,5 @@
 // MS Account Cleaner
-// Version 1.4.0 - 2026-08-17 - FK
+// Version 1.5.0 - 2026-12-22 - FK
 //
 // Entfernt auf der Microsoft-Kontoauswahl (login.microsoftonline.com /
 // login.live.com) alle gemerkten Konten ueber deren "..."-Menue.
@@ -276,11 +276,19 @@
                 out.push(t);
             }
         }
-        log('Sichtbare klickbare Texte: ' + JSON.stringify(out));
+        log('Sichtbare klickbare Texte: ' + maske(JSON.stringify(out)));
     }
 
     function setButtonText(txt) {
         if (button) { button.textContent = txt; }
+    }
+
+    // Fuer die Konsole: keine Adressen und keine Texte (Name) ausgeben
+    function maske(s) {
+        return String(s).replace(/([^\s@"'<>]{1,2})[^\s@"'<>]*@[^\s"'<>]+/g, '$1…@…');
+    }
+    function geruest(html) {
+        return maske(html.replace(/>[^<]+</g, '><').replace(/(aria-label|title|alt)="[^"]*"/g, '$1="…"'));
     }
 
     async function removeOne(tile) {
@@ -291,24 +299,24 @@
 
         var kebab = findKebab(tile);
         if (!kebab) {
-            log('Kein Menue-Button gefunden bei: ' + mail);
-            log('Zeilen-HTML (gekuerzt): ' + tile.outerHTML.substring(0, 4000));
+            log('Kein Menue-Button gefunden bei: ' + maske(mail));
+            log('Zeilen-HTML (gekuerzt): ' + geruest(tile.outerHTML).substring(0, 4000));
             return false;
         }
-        log('Kebab bei ' + mail + ': <' + kebab.tagName.toLowerCase() + ' class="' + (kebab.className || '') + '" aria-label="' + (kebab.getAttribute('aria-label') || '') + '">');
+        log('Kebab bei ' + maske(mail) + ': <' + kebab.tagName.toLowerCase() + ' class="' + (kebab.className || '') + '" aria-label="' + maske(kebab.getAttribute('aria-label') || '') + '">');
         realClick(kebab);
         await sleep(600);
 
         var item = findMenuItem();
         if (!item) {
-            log('Kein Entfernen-Eintrag gefunden bei: ' + mail);
-            log('Kebab-HTML: ' + kebab.outerHTML.substring(0, 1000));
+            log('Kein Entfernen-Eintrag gefunden bei: ' + maske(mail));
+            log('Kebab-HTML: ' + geruest(kebab.outerHTML).substring(0, 1000));
             dumpVisibleShortTexts();
             realClick(document.body);
             await sleep(300);
             return false;
         }
-        log('Entferne: ' + mail + ' (Klick auf "' + textOf(item) + '")');
+        log('Entferne: ' + maske(mail) + ' (Klick auf "' + textOf(item) + '")');
         realClick(item);
 
         // Warten bis die Kachel aus dem DOM verschwindet oder die Mail
@@ -318,7 +326,7 @@
             if (!document.body.contains(tile)) { return true; }
             if (document.body.textContent.indexOf(mail) === -1) { return true; }
         }
-        log('Konto ist nach 5 s noch da: ' + mail);
+        log('Konto ist nach 5 s noch da: ' + maske(mail));
         return false;
     }
 
@@ -330,7 +338,13 @@
             alert('Keine entfernbaren Konten gefunden.');
             return;
         }
-        if (!confirm(tiles.length + ' Konto/Konten entfernen?\n(Konten "Mit Windows verbunden" bleiben erhalten)')) {
+        // Die Konten nennen: "Mit Windows verbunden" ist nur erkennbar, wenn die
+        // Seite den Hinweis zeigt - das neuere Anmeldedesign tut das nicht immer
+        var liste = tiles.map(function (t) {
+            return '• ' + (textOf(t).match(/\S+@\S+\.\S+/) || ['(ohne Adresse)'])[0];
+        });
+        if (!confirm(tiles.length + ' Konto/Konten entfernen?\n\n' + liste.join('\n') +
+            '\n\nBitte prüfen: Das mit Windows verbundene Konto erkennt die Erweiterung nur, wenn Microsoft es so kennzeichnet. Dauerhaft geschützt sind Konten auf der Whitelist (Optionen).')) {
             return;
         }
 
@@ -379,7 +393,7 @@
         ].join(';');
         button.addEventListener('click', removeAll);
         document.body.appendChild(button);
-        log('v1.4.0 - Button eingeblendet (' + findAccountTiles().length + ' Konten erkannt)');
+        log('v1.5.0 - Button eingeblendet (' + findAccountTiles().length + ' Konten erkannt)');
     }
 
     // Modul-Schalter (Optionen -> "Module"): live zu-/abschaltbar.

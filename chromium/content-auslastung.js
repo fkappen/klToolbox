@@ -1,6 +1,6 @@
 // Version
-// version = "1.1.1"  (Modul Auslastung, klToolbox)
-// datum   = "2026-12-07"
+// version = "1.2.0"  (Modul Auslastung, klToolbox)
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Content-Script: Auslastung der Kollegen in der Bearbeiter-Auswahl des
@@ -177,9 +177,6 @@
     function kurz(a) {
         if (a.tone === "unknown") {
             return "kein Kalender";
-        }
-        if (a.tone === "oof") {
-            return "abwesend";
         }
         return a.statusText.replace("im Termin bis", "belegt bis")
             .replace("vorläufig belegt bis", "vorl. bis")
@@ -750,7 +747,7 @@
                     renderList();
                 };
                 cb.addEventListener("change", toggle);
-                const stufe = (r.a.freeHours === null || r.a.tone === "oof") ? null : (r.a.freeHours >= FREI_VIEL ? "hi" : (r.a.freeHours < FREI_WENIG ? "lo" : "mid"));
+                const stufe = (r.a.freeHours === null || r.a.restWeg) ? null : (r.a.freeHours >= FREI_VIEL ? "hi" : (r.a.freeHours < FREI_WENIG ? "lo" : "mid"));
                 const hatTermine = !!(r.m && !r.m.error && r.m.items.length);
                 const tr = balken(r.m, now, hatTermine, () => {
                     state.exp = exp ? null : r.mail;
@@ -767,9 +764,9 @@
                     ]),
                     el("span", { class: "klt-al-pill", "data-tone": r.a.tone }, [ico(TON_ICON[r.a.tone] || "clock"), r.a.statusText]),
                     tr,
-                    el("span", { class: "klt-al-free", "data-level": stufe, text: (r.a.freeHours === null || r.a.tone === "oof") ? "–" : S.fmtHours(r.a.freeHours) })
+                    el("span", { class: "klt-al-free", "data-level": stufe, text: (r.a.freeHours === null || r.a.restWeg) ? "–" : S.fmtHours(r.a.freeHours) })
                 ]);
-                const row = el("div", { class: "klt-al-row", "data-selected": String(sel), "data-dim": String(r.a.tone === "oof" || r.a.tone === "unknown") }, [line]);
+                const row = el("div", { class: "klt-al-row", "data-selected": String(sel), "data-dim": String(r.a.restWeg === true || r.a.tone === "unknown") }, [line]);
                 if (exp && hatTermine) {
                     const det = el("div", { class: "klt-al-detail" });
                     r.m.items.forEach((i) => {
@@ -822,6 +819,7 @@
         search.focus();
 
         return {
+            arbeitet: () => state.arbeitet,
             destroy: () => {
                 clearInterval(timer);
                 root.remove();
@@ -841,10 +839,17 @@
     }
 
     function zeigePanel(feld, d) {
+        // Waehrend "Uebernehmen" laeuft, laesst sich nichts mehr abbrechen: das
+        // Fenster bleibt offen und zeigt das Ergebnis
+        const schliesseWennFrei = () => {
+            if (panel && !panel.p.arbeitet()) {
+                schliessePanel();
+            }
+        };
         const wrap = el("div", { id: "__klt_al_wrap", class: "klt-scope klt-al-wrap" });
         wrap.addEventListener("mousedown", (e) => {
             if (e.target === wrap) {
-                schliessePanel();
+                schliesseWennFrei();
             }
         });
         document.body.appendChild(wrap);
@@ -853,7 +858,7 @@
             if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();
-                schliessePanel();
+                schliesseWennFrei();
             }
         };
         window.addEventListener("keydown", taste, true);
@@ -965,7 +970,7 @@
         }
         for (const k of Object.keys(changes)) {
             if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) {
-                settings[k] = changes[k].newValue;
+                settings[k] = changes[k].newValue === undefined ? DEFAULTS[k] : changes[k].newValue;
             }
         }
         if (!an()) {

@@ -16,8 +16,8 @@
 )
 
 #Version
-$version = "1.4.0"
-$datum = "2026-09-08"
+$version = "1.5.0"
+$datum = "2026-12-22"
 $autor = "FK"
 
 <#
@@ -99,6 +99,22 @@ try {
         $existing = @()
         if ($null -ne $app.Spa -and $null -ne $app.Spa.RedirectUris) { $existing = @($app.Spa.RedirectUris) }
         $merged = @($existing + $RedirectUri | Select-Object -Unique)
+        # Vorhandene Berechtigungen behalten: ein erneuter Lauf (z. B. fuer einen
+        # weiteren Browser) ohne -MitMail/-MitVerzeichnis darf nichts entziehen
+        $graphIds = @($resourceAccess | ForEach-Object { [string]$_.id })
+        $andere = @()
+        foreach ($r in @($app.RequiredResourceAccess)) {
+            if ($null -eq $r) { continue }
+            $zugriffe = @($r.ResourceAccess | Where-Object { $null -ne $_ } | ForEach-Object { @{ id = $_.Id; type = $_.Type } })
+            if ($r.ResourceAppId -eq $graphAppId) {
+                foreach ($z in $zugriffe) {
+                    if ($graphIds -notcontains [string]$z.id) { $resourceAccess += $z }
+                }
+            } else {
+                $andere += @{ resourceAppId = $r.ResourceAppId; resourceAccess = $zugriffe }
+            }
+        }
+        $required = @(@{ resourceAppId = $graphAppId; resourceAccess = $resourceAccess }) + $andere
         Update-MgApplication -ApplicationId $app.Id -Spa @{ RedirectUris = $merged } `
             -RequiredResourceAccess $required -ErrorAction Stop
         $app = Get-MgApplication -ApplicationId $app.Id -ErrorAction Stop
@@ -114,9 +130,13 @@ try {
     }
 
     # ---------------------------------------------------------- Admin-Consent (tenantweit, delegiert)
-    $scopeString = ($scopes -join " ")
     $grant = Get-MgOauth2PermissionGrant -Filter "clientId eq '$($sp.Id)' and consentType eq 'AllPrincipals'" -ErrorAction Stop |
         Where-Object { $_.ResourceId -eq $graphSp.Id } | Select-Object -First 1
+    $vorhanden = @()
+    if ($null -ne $grant -and -not [string]::IsNullOrWhiteSpace($grant.Scope)) {
+        $vorhanden = @($grant.Scope.Trim() -split "\s+")
+    }
+    $scopeString = (@($vorhanden + $scopes | Select-Object -Unique) -join " ")
     if ($null -eq $grant) {
         New-MgOauth2PermissionGrant -BodyParameter @{
             clientId    = $sp.Id
@@ -125,7 +145,7 @@ try {
             scope       = $scopeString
         } -ErrorAction Stop | Out-Null
         Write-Host "   Admin-Consent erteilt: $scopeString" -ForegroundColor Green
-    } elseif ($grant.Scope.Trim() -ne $scopeString) {
+    } elseif (@($scopes | Where-Object { $vorhanden -notcontains $_ }).Count -gt 0) {
         Update-MgOauth2PermissionGrant -OAuth2PermissionGrantId $grant.Id -Scope $scopeString -ErrorAction Stop
         Write-Host "   Admin-Consent aktualisiert: $scopeString" -ForegroundColor Green
     } else {

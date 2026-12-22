@@ -1,5 +1,5 @@
 // Version
-// version = "1.1.0"  (Modul Clipper, klToolbox)
+// version = "1.2.0"  (Modul Clipper, klToolbox)
 //
 // Vorschau-/Export-Seite des Clippers: zeigt den per Readability
 // extrahierten Artikel (bereinigt, ohne Werbung) und bietet Export als
@@ -25,7 +25,7 @@ function setStatus(msg, isError) {
 // (kein innerHTML-Assignment).
 function sanitizeInto(target, html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    doc.querySelectorAll("script, style, iframe, object, embed, form, input, button, select, textarea, link, meta, noscript").forEach((n) => n.remove());
+    doc.querySelectorAll("script, style, iframe, object, embed, form, input, button, select, textarea, link, meta, noscript, svg, math").forEach((n) => n.remove());
     // Videos, Audio und Social-Media-Einbettungen raus - der Clip soll nur
     // Text und echte Inhaltsbilder enthalten
     doc.querySelectorAll(
@@ -46,7 +46,7 @@ function sanitizeInto(target, html) {
             const name = attr.name.toLowerCase();
             if (name.indexOf("on") === 0) {
                 node.removeAttribute(attr.name);
-            } else if ((name === "href" || name === "src") && /^\s*javascript:/i.test(attr.value)) {
+            } else if (/^(javascript|vbscript|data:text\/html)/i.test(attr.value.replace(/[\u0000-\u0020]+/g, "")) && !/^(alt|title)$/.test(name)) {
                 node.removeAttribute(attr.name);
             }
         }
@@ -117,6 +117,7 @@ function buildMarkdown() {
 
 function buildStandaloneHtml() {
     return "<!DOCTYPE html>\n<html lang=\"de\"><head><meta charset=\"utf-8\">" +
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'\">" +
         "<title>" + escapeHtml(clip.title) + "</title>" +
         "<style>body{font:16px/1.65 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#222;}img{max-width:100%;height:auto;}pre{background:#f0f2f4;padding:12px;border-radius:8px;overflow-x:auto;}blockquote{border-left:4px solid #999;margin-left:0;padding-left:14px;color:#444;}</style>" +
         "</head><body><h1>" + escapeHtml(clip.title) + "</h1>" +

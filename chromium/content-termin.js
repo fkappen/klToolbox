@@ -1,6 +1,6 @@
 // Version
-// version = "1.29.0"  (Modul Ticket-Termin, klToolbox)
-// datum   = "2026-12-16"
+// version = "1.30.0"  (Modul Ticket-Termin, klToolbox)
+// datum   = "2026-12-22"
 // autor   = "FK"
 //
 // Content-Script: extrahiert Kunde, TicketNR, Bezeichnung und Ansprechpartner
@@ -227,7 +227,7 @@
     // Ansprechpartner: direkter Selektor (Optionen), dann Label-Methode.
     // Wichtig: css-Hashes sind Style-Klassen und koennen auf MEHRERE Inputs
     // zutreffen - deshalb alle Treffer pruefen und den ersten mit Wert nehmen.
-    function extractAnsprechpartner() {
+    function extractAnsprechpartner(leise) {
         const sel = settings.selAnsprechpartner || DEFAULTS.selAnsprechpartner;
         for (const el of klTicketRoot().querySelectorAll(sel)) {
             const v = inputValue(el);
@@ -239,8 +239,25 @@
         if (viaLabel) {
             return viaLabel;
         }
-        logApDiagnose(sel);
+        if (!leise) {
+            logApDiagnose(sel);
+        }
         return "";
+    }
+
+    // Zwei Schreibweisen derselben Person ("Muster, Anna" / "Frau Anna Muster")?
+    // Im Zweifel ja: nur wenn kein Namensteil uebereinstimmt, sind es verschiedene.
+    // genau = alle Teile des kuerzeren Namens muessen vorkommen (Nachschlagen).
+    function gleichePerson(a, b, genau) {
+        const teile = (s) => String(s || "").toLowerCase().split(/[^\p{L}]+/u)
+            .filter((t) => t.length > 1 && !/^(herr|frau|dr|prof|dipl)$/.test(t));
+        const x = teile(a);
+        const y = teile(b);
+        if (genau) {
+            const [kurz, lang] = x.length <= y.length ? [x, y] : [y, x];
+            return kurz.length > 0 && kurz.every((t) => lang.indexOf(t) !== -1);
+        }
+        return x.length === 0 || y.length === 0 || x.some((t) => y.indexOf(t) !== -1);
     }
 
     // Diagnose in die Konsole, wenn der Ansprechpartner nicht gefunden wurde -
@@ -251,8 +268,8 @@
             console.warn(
                 "Ticket-Termin: Ansprechpartner leer. Selektor '" + sel + "' -> " + els.length + " Treffer:",
                 els.map((e) => ({
-                    prop: e.value,
-                    attr: e.getAttribute("value"),
+                    prop: !!e.value,
+                    attr: !!e.getAttribute("value"),
                     sichtbar: e.getBoundingClientRect().width > 0
                 }))
             );
@@ -265,9 +282,9 @@
                     const vb = d.nextElementSibling;
                     const inp = vb ? vb.querySelector("input, select") : null;
                     return {
-                        wertProp: inp ? inp.value : null,
-                        wertAttr: inp ? inp.getAttribute("value") : null,
-                        valueBoxHtml: vb ? vb.outerHTML.slice(0, 300) : "(kein Geschwister-Element)"
+                        wertProp: !!(inp && inp.value),
+                        wertAttr: !!(inp && inp.getAttribute("value")),
+                        valueBox: vb ? vb.tagName + "." + String(vb.className) : "(kein Geschwister-Element)"
                     };
                 })
             );
@@ -330,7 +347,10 @@
     let seenContactMailTicket = "";
 
     function captureContactMail() {
-        const ticket = extractTicketNr();
+        // Auch der Ansprechpartner zaehlt: wird er im Ticket geaendert, gilt die
+        // gemerkte Adresse nicht mehr
+        const nr = extractTicketNr();
+        const ticket = nr ? nr + "|" + extractAnsprechpartner(true) : "";
         if (ticket && ticket !== seenContactMailTicket) {
             seenContactMail = "";
             seenContactMailTicket = ticket;
@@ -458,7 +478,7 @@
                 contactValue: apiString(t.contactPersonValue),
                 at: Date.now()
             };
-            console.info("[klToolbox] Ticketdaten aus API: " + id + (apiTickets[id].contact ? " (Ansprechpartner " + apiTickets[id].contact.name + (apiTickets[id].contact.email ? ", " + apiTickets[id].contact.email : ", ohne E-Mail") + ")" : " (kein Ansprechpartner)"));
+            console.info("[klToolbox] Ticketdaten aus API: " + id + (apiTickets[id].contact ? " (Ansprechpartner " + (apiTickets[id].contact.email ? "mit" : "ohne") + " E-Mail)" : " (kein Ansprechpartner)"));
         } else if (eintrag.op === "GetTicketInfoContactPersons" && Array.isArray(d.contactPersons)) {
             const addr = apiString(eintrag.vars && eintrag.vars.filter && eintrag.vars.filter.addressId);
             if (!addr) {
@@ -527,6 +547,12 @@
         // API-Daten (passiver Hook) fuellen die Luecken des DOM-Wegs - vor
         // allem die E-Mail, die im DOM nur im Kontaktmenue steht.
         const api = apiKontaktFuerTicket(ticketNr);
+        if (api && api.contact && !gleichePerson(out.ansprechpartner, api.contact.name)) {
+            // Ansprechpartner wurde seit dem Laden geaendert: die Daten der
+            // frueheren Person nicht verwenden, sondern die neue nachschlagen
+            const treffer = api.persons.filter((p) => p.name && gleichePerson(out.ansprechpartner, p.name, true));
+            api.contact = treffer.length === 1 ? treffer[0] : null;
+        }
         if (api && api.contact) {
             if (!out.email && api.contact.email) {
                 out.email = api.contact.email;
@@ -577,6 +603,20 @@
     function isVisible(el) {
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
+    }
+
+    // Schreibziel festhalten: Zwischen Klick und Schreiben kann ein anderes
+    // Ticket nach vorn geholt werden. Vor jedem Schreiben zielPasst() fragen,
+    // sonst landet der Eintrag im falschen Ticket.
+    function zielMerken() {
+        return { nr: klTicketNr(), root: klTicketRoot() };
+    }
+    function zielPasst(ziel) {
+        klTicketRootAt = 0;   // Zwischenspeicher (200 ms) uebergehen
+        return !ziel || (ziel.nr ? klTicketNr() === ziel.nr : klTicketRoot() === ziel.root);
+    }
+    function zielFehlt(ziel) {
+        return "Ticket " + (ziel.nr || "") + " ist nicht mehr im Vordergrund";
     }
 
     // Eintragsformular unten finden (CKEditor + Speichern-Button im Umfeld);
@@ -645,11 +685,18 @@
 
         // 3. Gewuenschten Eintrag suchen - Checkbox-Listen (Filter!)
         //    ausschliessen, nur echte Auswahl-Eintraege
-        const pick = () => Array.from(document.querySelectorAll(".one-liner, li, [role='option']"))
-            .filter(isVisible)
-            .filter((el) => !el.querySelector("input[type='checkbox']"))
-            .filter((el) => !el.closest("[class*='filter']"))
-            .find((el) => norm(el.textContent) === wanted);
+        const pick = () => {
+            const treffer = Array.from(document.querySelectorAll(".one-liner, li, [role='option']"))
+                .filter(isVisible)
+                .filter((el) => !el.querySelector("input[type='checkbox']"))
+                .filter((el) => !el.closest("[class*='filter']"))
+                .filter((el) => norm(el.textContent) === wanted);
+            // Der Anzeigewert eines ANDEREN Auswahlfelds sieht genauso aus
+            return treffer.find((el) => {
+                const feld = el.closest(".ap-select");
+                return !feld || feld === select;
+            }) || treffer[0];
+        };
         let item = pick();
         if (!item) {
             await sleep(500);
@@ -679,12 +726,16 @@
     // steht, WANN der Termin ist (Vorlage: terminEintragText).
     // teamsLink (optional, nur Microsoft 365): Platzhalter %TEAMSLINK% in der
     // Vorlage, sonst als eigene Zeile angehaengt.
-    async function setStatusTerminVereinbart(startDt, artLabel, durMin, teamsLink, techniker) {
+    // Liefert "" oder den Grund, warum im Ticket etwas fehlt.
+    async function setStatusTerminVereinbart(ziel, startDt, artLabel, durMin, teamsLink, techniker) {
         try {
+            if (!zielPasst(ziel)) {
+                return "Ticket-Eintrag NICHT angelegt: " + zielFehlt(ziel);
+            }
             const form = findEntryForm();
             if (!form) {
                 console.warn("Ticket-Termin: Eintragsformular nicht gefunden - Status bleibt unverändert.");
-                return;
+                return "Ticket-Eintrag NICHT angelegt: Eintragsformular nicht gefunden";
             }
             const statusOk = await selectStatusInForm(form, "Termin vereinbart");
 
@@ -727,8 +778,13 @@
                 realClick(form.saveBtn);
                 console.info("Ticket-Termin: Eintrag gespeichert (Status: " + statusOk + ", Text: " + textOk + ").");
             }
+            if (!statusOk) {
+                return textOk ? "Ticket-Status NICHT geändert (Eintrag angelegt)" : "Ticket-Eintrag NICHT angelegt";
+            }
+            return "";
         } catch (err) {
             console.warn("Ticket-Termin: Status setzen fehlgeschlagen:", err);
+            return "Ticket-Eintrag NICHT angelegt: " + (err && err.message || err);
         }
     }
 
@@ -1548,6 +1604,7 @@
 
     function openBewertenPanel(anchor) {
         closeBewertenPanel();
+        const ziel = zielMerken();
         const panel = document.createElement("div");
         panel.id = "__tt_bew_panel";
         panel.style.cssText =
@@ -1626,7 +1683,7 @@
         ok.addEventListener("click", () => {
             ok.disabled = true;
             ok.textContent = "Speichere…";
-            runBewertung(gewaehlt, ta.value.trim(), ok);
+            runBewertung(gewaehlt, ta.value.trim(), ok, ziel);
         });
         const abbr = document.createElement("button");
         abbr.type = "button";
@@ -1920,8 +1977,19 @@
         return ok;
     }
 
-    async function runBewertung(note, kommentar, statusBtn) {
+    async function runBewertung(note, kommentar, statusBtn, ziel) {
+        const zurueck = () => {
+            if (statusBtn) {
+                statusBtn.disabled = false;
+                statusBtn.textContent = "Speichern";
+            }
+        };
         try {
+            if (!zielPasst(ziel)) {
+                zurueck();
+                alert("Die Bewertung wurde nicht gespeichert: " + zielFehlt(ziel) + ". Bitte das Ticket nach vorn holen und erneut speichern.");
+                return;
+            }
             const form = findEntryForm();
             if (!form) {
                 alert("Das Eintragsformular unten wurde nicht gefunden - bitte einmal in das Textfeld klicken und erneut versuchen.");
@@ -1937,21 +2005,21 @@
             // Editor den Fokus und der Klick auf das Auswahlfeld geht ins Leere.
             const tagOk = await setTagInForm(form, note);
             const internOk = await setInternInForm(form);
+            if (!internOk) {
+                // Ohne "intern" waere die Bewertung ein normaler Ticket-Eintrag
+                zurueck();
+                alert("Die Bewertung wurde NICHT gespeichert: Der Haken „intern“ ließ sich nicht setzen. Bitte „intern“ im Eintragsformular selbst anhaken und erneut speichern.");
+                return;
+            }
             await pasteIntoEntryForm(form, text);
             realClick(form.saveBtn);
             closeBewertenPanel();
             if (!tagOk) {
                 console.warn("klToolbox: Eintrag gespeichert, der Tag musste aber manuell gesetzt werden.");
             }
-            if (!internOk) {
-                console.warn("klToolbox: Eintrag gespeichert, die Markierung 'intern' musste aber manuell gesetzt werden.");
-            }
         } catch (err) {
             console.error("klToolbox: Bewertung fehlgeschlagen:", err);
-            if (statusBtn) {
-                statusBtn.disabled = false;
-                statusBtn.textContent = "Speichern";
-            }
+            zurueck();
             alert("Die Bewertung konnte nicht gespeichert werden - Details stehen in der Konsole (F12).");
         }
     }
@@ -2105,7 +2173,12 @@
         await sleep(300);
     }
 
+    let nichtErreichtLaeuft = false;   // Doppelklick: sonst zwei Eintraege
     async function createNichtErreichtEintrag() {
+        if (nichtErreichtLaeuft) {
+            return;
+        }
+        nichtErreichtLaeuft = true;
         try {
             const text = settings.nichtErreichtText || DEFAULTS.nichtErreichtText;
             const form = findEntryForm();
@@ -2119,6 +2192,9 @@
             console.info("Ticket-Termin: Eintrag 'Nicht erreicht' angelegt und gespeichert.");
         } catch (err) {
             console.warn("Ticket-Termin: 'Nicht erreicht' fehlgeschlagen:", err);
+        } finally {
+            // das Ticketsystem braucht einen Moment, bis das Formular leer ist
+            setTimeout(() => { nichtErreichtLaeuft = false; }, 1500);
         }
     }
 
@@ -2134,6 +2210,11 @@
     }
 
     async function runMakro(mk, btn) {
+        if (btn.__kltLaeuft) {
+            return;
+        }
+        btn.__kltLaeuft = true;
+        const ziel = zielMerken();
         const old = btn.__kltIcon;
         klIconText(btn, "zap", "läuft…");
         let ok = true;
@@ -2161,20 +2242,32 @@
                     }
                 }
             }
+            if (ok && (mk.abonnieren || mk.schliessen) && !zielPasst(ziel)) {
+                alert("Makro abgebrochen: " + zielFehlt(ziel) + ". Abonnieren und Schließen wurden nicht ausgeführt.");
+                ok = false;
+            }
             if (ok && mk.abonnieren) {
                 await subscribeTicket(null);
             }
             if (ok && mk.schliessen) {
                 // Speichern/Abo-Aktionen kurz wirken lassen, dann Fenster zu
                 await sleep(800);
-                await closeTicketWindow();
+                if (zielPasst(ziel)) {
+                    await closeTicketWindow();
+                } else {
+                    console.warn("Ticket-Termin: Makro schließt nicht - " + zielFehlt(ziel) + ".");
+                    ok = false;
+                }
             }
         } catch (err) {
             console.warn("Ticket-Termin: Makro '" + mk.name + "' fehlgeschlagen:", err);
             ok = false;
         }
         klIconText(btn, ok ? "check" : "x", ok ? "erledigt" : "Fehler");
-        setTimeout(() => { klIconRestore(btn, old); }, 2500);
+        setTimeout(() => {
+            klIconRestore(btn, old);
+            btn.__kltLaeuft = false;
+        }, 2500);
     }
 
     // Ticket-Fenster schliessen: Titelzeile "Ticket #<nr> - ..." suchen und
@@ -2690,10 +2783,16 @@
             cb(null);
             return;
         }
-        chrome.storage.local.get({ m365Termine: {} }, (s) => {
-            const all = (s && s.m365Termine && typeof s.m365Termine === "object") ? s.m365Termine : {};
-            cb(all[ticketNr] || null);
-        });
+        try {
+            chrome.storage.local.get({ m365Termine: {} }, (s) => {
+                const all = (s && s.m365Termine && typeof s.m365Termine === "object") ? s.m365Termine : {};
+                cb(all[ticketNr] || null);
+            });
+        } catch (err) {
+            // Erweiterung aktualisiert, Seite noch die alte: das Fenster soll
+            // trotzdem aufgehen und den F5-Hinweis zeigen
+            console.warn("Ticket-Termin: Merkliste nicht lesbar:", err);
+        }
     }
 
     function saveTermin(ticketNr, rec) {
@@ -2704,7 +2803,9 @@
             const all = (s && s.m365Termine && typeof s.m365Termine === "object") ? s.m365Termine : {};
             const grenze = Date.now() - 120 * 86400000;
             for (const k of Object.keys(all)) {
-                if (!all[k] || Number(all[k].created) < grenze) {
+                // zaehlt ab dem Termin selbst - weit im Voraus angelegte bleiben
+                const start = all[k] ? parseGraphLocal(all[k].start) : null;
+                if (!all[k] || Math.max(Number(all[k].created) || 0, start ? start.getTime() : 0) < grenze) {
                     delete all[k];
                 }
             }
@@ -2713,7 +2814,11 @@
             } else {
                 delete all[ticketNr];
             }
-            chrome.storage.local.set({ m365Termine: all });
+            chrome.storage.local.set({ m365Termine: all }, () => {
+                if (chrome.runtime.lastError) {
+                    console.error("Ticket-Termin: Termin nicht gemerkt:", chrome.runtime.lastError.message);
+                }
+            });
         });
     }
 
@@ -2738,20 +2843,24 @@
         speichern: saveTermin
     };
 
-    // Reinen Eintragstext im Ticket speichern (ohne Statuswechsel)
-    async function addEntryText(text) {
+    // Reinen Eintragstext im Ticket speichern (ohne Statuswechsel); liefert ""
+    // oder den Grund, warum er fehlt
+    async function addEntryText(ziel, text) {
         try {
+            if (!zielPasst(ziel)) {
+                return "Ticket-Eintrag NICHT angelegt: " + zielFehlt(ziel);
+            }
             const form = findEntryForm();
             if (!form) {
                 console.warn("Ticket-Termin: Eintragsformular nicht gefunden - kein Ticket-Eintrag.");
-                return false;
+                return "Ticket-Eintrag NICHT angelegt: Eintragsformular nicht gefunden";
             }
             await pasteIntoEntryForm(form, text);
             realClick(form.saveBtn);
-            return true;
+            return "";
         } catch (err) {
             console.warn("Ticket-Termin: Eintrag speichern fehlgeschlagen:", err);
-            return false;
+            return "Ticket-Eintrag NICHT angelegt: " + (err && err.message || err);
         }
     }
 
@@ -2883,13 +2992,13 @@
                         if (info.textContent === hinweis) {
                             info.textContent = "";
                         }
-                        if (pendingSelect) {
+                        if (pendingSelect && !kollege) {
                             const m = pendingSelect;
                             pendingSelect = "";
                             waehleKollege(m);
                         } else if (kollege) {
                             kollege = kollegen.find((k) => k.mail.toLowerCase() === kollege.mail.toLowerCase()) || kollege;
-                            cb.onKollege(kollege);
+                            cb.onKollege(kollege, true);
                         }
                     });
                 } catch (err) {
@@ -3118,6 +3227,7 @@
 
             for (let i = 0; i < 5; i++) {
                 const day = new Date(weekMonday.getTime() + i * 86400000);
+                const tagEnde = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
                 const dk = dateKey(day);
                 const col = document.createElement("div");
                 col.className = "tt-cal-day";
@@ -3141,12 +3251,16 @@
                     body.appendChild(line);
                 }
                 for (const ev of events) {
-                    if (!ev.start || !ev.end || dateKey(ev.start) !== dk) {
+                    // Mehrtaegige Eintraege je Tag auf den Tagesausschnitt kuerzen
+                    if (!ev.start || !ev.end || ev.end <= day || ev.start >= tagEnde) {
                         continue;
                     }
+                    const mehrtaegig = dateKey(ev.start) !== dateKey(ev.end) && ev.end.getTime() !== tagEnde.getTime();
                     const own = ownIds.indexOf(ev.id) !== -1;
                     const cls = "tt-cal-ev" + (ev.showAs === "tentative" ? " tt-cal-tent" : "") + (own ? " tt-cal-own" : "");
-                    const b = block(cls, minOfDay(ev.start), minOfDay(ev.end), ev.subject || (kollege ? "Belegt" : ""),
+                    const b = block(cls, ev.start < day ? 0 : minOfDay(ev.start), ev.end >= tagEnde ? 1440 : minOfDay(ev.end), ev.subject || (kollege ? "Belegt" : ""),
+                        (mehrtaegig ? pad(ev.start.getDate()) + "." + pad(ev.start.getMonth() + 1) + ". bis " +
+                            pad(ev.end.getDate()) + "." + pad(ev.end.getMonth() + 1) + "., " : "") +
                         pad(ev.start.getHours()) + ":" + pad(ev.start.getMinutes()) + "–" +
                         pad(ev.end.getHours()) + ":" + pad(ev.end.getMinutes()) + " " +
                         (ev.subject || (kollege ? "Belegt" : "(ohne Betreff)")) + (own ? " · dieses Ticket" : ""));
@@ -3265,13 +3379,18 @@
         }
         container.addEventListener("mouseup", endDrag);
         container.addEventListener("mouseleave", endDrag);
-        document.addEventListener("keydown", (evt) => {
+        const aufEsc = (evt) => {
+            if (!container.isConnected) {
+                document.removeEventListener("keydown", aufEsc, true);   // Fenster ist zu
+                return;
+            }
             if (drag && evt.key === "Escape") {
                 evt.preventDefault();
                 evt.stopPropagation();
                 dragAufraeumen(drag);
             }
-        }, true);
+        };
+        document.addEventListener("keydown", aufEsc, true);
 
         // Kalenderfehler anzeigen. Bei abgelaufener Anmeldung (Microsoft
         // gibt SPA-Anwendungen nur 24 h lange Erneuerungs-Tokens) gleich hier
@@ -3354,9 +3473,12 @@
             load();
         }
 
-        prev.addEventListener("click", () => goto(new Date(weekMonday.getTime() - 7 * 86400000)));
+        // Kalendertage, nicht 24-Stunden-Schritte: sonst klemmt der Wechsel an
+        // der Zeitumstellung
+        const wocheWeiter = (tage) => goto(new Date(weekMonday.getFullYear(), weekMonday.getMonth(), weekMonday.getDate() + tage));
+        prev.addEventListener("click", () => wocheWeiter(-7));
         todayBtn.addEventListener("click", () => goto(new Date()));
-        next.addEventListener("click", () => goto(new Date(weekMonday.getTime() + 7 * 86400000)));
+        next.addEventListener("click", () => wocheWeiter(7));
 
         function onFormChange() {
             if (!enabled) {
@@ -3452,6 +3574,7 @@
         panelOpen = true;
 
         const data = extractAll();
+        const ziel = zielMerken();   // in dieses Ticket schreibt das Fenster
 
         const panel = document.createElement("div");
         panel.id = "__tt_panel";
@@ -3809,15 +3932,37 @@
                 mailCheck.checked = false;
             }
         }
-        invCheckEl.addEventListener("change", koppleEinladung);
+        // Automatisch gesetzt wird nur einmal beim Wechsel auf "Teams" und nur,
+        // wenn die Einladung auch moeglich ist (Microsoft 365 verbunden); beim
+        // Wechsel auf eine andere Terminart wird es wieder zurueckgenommen.
+        let einladungMoeglich = false;
+        let teamsGekoppelt = false;
+        let einladungAuto = false;
+        let mailVorher = false;
+        invCheckEl.addEventListener("change", () => {
+            einladungAuto = false;
+            koppleEinladung();
+        });
         function koppleTeams() {
-            if (artSelect.value === "teams" && data.email && !invCheckEl.checked) {
-                invCheckEl.checked = true;
-                koppleEinladung();
+            const soll = artSelect.value === "teams" && einladungMoeglich;
+            if (soll && !teamsGekoppelt) {
+                teamsGekoppelt = true;
+                if (data.email && !invCheckEl.checked) {
+                    mailVorher = mailCheck.checked;
+                    invCheckEl.checked = true;
+                    einladungAuto = true;
+                    koppleEinladung();
+                }
+            } else if (!soll && teamsGekoppelt) {
+                teamsGekoppelt = false;
+                if (einladungAuto) {
+                    einladungAuto = false;
+                    invCheckEl.checked = false;
+                    mailCheck.checked = mailCheck.checked || mailVorher;
+                }
             }
         }
         artSelect.addEventListener("change", koppleTeams);
-        koppleTeams();
 
         // Bestaetigung nach dem Anlegen verschicken; cbText(zusatz) fuer die Abschlussmeldung
         function bestaetigungNachAnlage(d, startDt, durMin, artText, teamsLink, cbText) {
@@ -3991,7 +4136,15 @@
                 }
                 sel.dispatchEvent(new Event("change"));
             },
-            onKollege: (kol) => {
+            // nachgeladen = die Kollegenliste kam erst nach der Auswahl: was
+            // hier schon eingestellt ist, bleibt stehen
+            onKollege: (kol, nachgeladen) => {
+                const hatteZiel = zielSelect.options.length > 0;
+                const kann = !!(kol && kol.canEdit);
+                if (nachgeladen && kann === hatteZiel) {
+                    return;
+                }
+                const eingeladen = kolCheck.checked;
                 kolRow.style.display = kol ? "" : "none";
                 zielSelect.textContent = "";
                 if (kol && kol.canEdit) {
@@ -4003,12 +4156,15 @@
                     o2.textContent = "meinem Kalender (" + kol.name + " einladen)";
                     zielSelect.appendChild(o1);
                     zielSelect.appendChild(o2);
-                    zielSelect.value = "kol";
+                    zielSelect.value = nachgeladen ? "me" : "kol";
                     zielRow.style.display = "";
                 } else {
                     zielRow.style.display = "none";
                 }
                 syncKolRow(kol);
+                if (nachgeladen && !hatteZiel) {
+                    kolCheck.checked = eingeladen;
+                }
             }
         });
 
@@ -4102,11 +4258,28 @@
         }
 
         function sendeM365(msg, cb3) {
-            chrome.runtime.sendMessage(msg, (res) => {
-                const err = chrome.runtime.lastError
-                    ? chrome.runtime.lastError.message
-                    : (res && res.ok ? "" : ((res && res.error) || "keine Antwort"));
-                cb3(err, res || {});
+            try {
+                chrome.runtime.sendMessage(msg, (res) => {
+                    const err = chrome.runtime.lastError
+                        ? chrome.runtime.lastError.message
+                        : (res && res.ok ? "" : ((res && res.error) || "keine Antwort"));
+                    cb3(err, res || {});
+                });
+            } catch (err) {
+                console.warn("Ticket-Termin: Erweiterung nicht erreichbar:", err);
+                cb3("Die Erweiterung wurde aktualisiert - bitte die Seite neu laden (F5).", {});
+            }
+        }
+
+        // Abschluss erst zeigen, wenn klar ist, ob der Ticket-Eintrag steht
+        // (eintrag = Zusage von addEntryText/setStatusTerminVereinbart)
+        function fertigNachEintrag(eintrag, text, webLink) {
+            eintrag.then((fehlt) => {
+                if (fehlt && !panel.isConnected) {
+                    alert(text + "\n\n" + fehlt + ".");
+                    return;
+                }
+                zeigeFertig(text + (fehlt ? " · " + fehlt + "." : ""), webLink);
             });
         }
 
@@ -4127,16 +4300,14 @@
                     showNote("Verschieben fehlgeschlagen: " + err, "", null);
                     return;
                 }
-                const fertig = () => {
+                const fertig = (zusatz) => {
                     rec.start = toGraphLocal(z.startDt);
                     rec.durMin = z.durMin;
                     rec.webLink = res.webLink || rec.webLink;
                     saveTermin(d0.ticketNr, rec);
                     const text = fillTerminTpl(settings.terminVerschobenText || DEFAULTS.terminVerschobenText, z.startDt, z.durMin);
-                    if (text) {
-                        addEntryText(text);
-                    }
-                    zeigeFertig("Termin verschoben auf " + fmtTerminKurz(z.startDt, z.durMin) + ".", rec.webLink);
+                    fertigNachEintrag(text ? addEntryText(ziel, text) : Promise.resolve(""),
+                        "Termin verschoben auf " + fmtTerminKurz(z.startDt, z.durMin) + "." + zusatz, rec.webLink);
                 };
                 if (rec.anfahrtId && rec.anfMin > 0) {
                     const aStart = new Date(z.startDt.getTime() - rec.anfMin * 60000);
@@ -4144,10 +4315,10 @@
                         if (e2) {
                             console.warn("Ticket-Termin: Anfahrt-Termin nicht verschoben: " + e2);
                         }
-                        fertig();
+                        fertig(e2 ? " Anfahrt-Termin NICHT verschoben: " + e2 : "");
                     });
                 } else {
-                    fertig();
+                    fertig("");
                 }
             });
         }
@@ -4163,32 +4334,39 @@
             }
             btn.disabled = true;
             btn.textContent = "Wird abgesagt…";
-            sendeM365({ type: "m365DeleteEvent", owner: rec.owner || "", id: rec.id, cancel: rec.attendees === true, comment: "Termin abgesagt." }, (err) => {
-                if (err) {
-                    btn.disabled = false;
-                    btn.textContent = "Absagen";
-                    showNote("Absagen fehlgeschlagen: " + err, "", null);
-                    return;
-                }
-                const fertig = () => {
+            const abbruch = (text) => {
+                btn.disabled = false;
+                btn.textContent = "Absagen";
+                showNote("Absagen fehlgeschlagen: " + text, "", null);
+            };
+            const haupttermin = () => {
+                sendeM365({ type: "m365DeleteEvent", owner: rec.owner || "", id: rec.id, cancel: rec.attendees === true, comment: "Termin abgesagt." }, (err) => {
+                    if (err) {
+                        abbruch(err);
+                        return;
+                    }
                     saveTermin(d0.ticketNr, null);
                     gespeichert = null;
                     const text = (settings.terminAbgesagtText || "").trim();
-                    if (text) {
-                        addEntryText(text);
-                    }
-                    zeigeFertig("Termin abgesagt.", "");
-                };
-                if (rec.anfahrtId) {
-                    sendeM365({ type: "m365DeleteEvent", owner: rec.owner || "", id: rec.anfahrtId, cancel: false }, (e2) => {
-                        if (e2) {
-                            console.warn("Ticket-Termin: Anfahrt-Termin nicht gelöscht: " + e2);
-                        }
-                        fertig();
-                    });
-                } else {
-                    fertig();
+                    fertigNachEintrag(text ? addEntryText(ziel, text) : Promise.resolve(""), "Termin abgesagt.", "");
+                });
+            };
+            if (!rec.anfahrtId) {
+                haupttermin();
+                return;
+            }
+            // Zuerst die Anfahrt: misslingt das, ist noch nichts abgesagt und
+            // ein weiterer Versuch moeglich. Umgekehrt bliebe sie unbemerkt im
+            // Kalender stehen.
+            sendeM365({ type: "m365DeleteEvent", owner: rec.owner || "", id: rec.anfahrtId, cancel: false }, (err) => {
+                if (err) {
+                    abbruch("Der Anfahrt-Termin ließ sich nicht löschen (" + err + "). Der Termin besteht noch.");
+                    return;
                 }
+                rec.anfahrtId = "";
+                rec.anfMin = 0;
+                saveTermin(d0.ticketNr, rec);
+                haupttermin();
             });
         }
         const d0 = { ticketNr: data.ticketNr };
@@ -4198,6 +4376,8 @@
             m365 = st;
             const ready = !!(st && st.ok && st.identity && st.configured && st.permission && st.connected);
             invRow.style.display = ready ? "" : "none";
+            einladungMoeglich = ready;
+            koppleTeams();
             m365Btn.title = ready && st.account && st.account.upn
                 ? "Termin direkt im eigenen Kalender anlegen - Konto: " + st.account.upn
                 : "Termin direkt im eigenen Outlook-Kalender anlegen (Microsoft 365)";
@@ -4313,7 +4493,7 @@
             note.style.display = "none";
             if (gespeichert && !confirm("Zu diesem Ticket gibt es bereits einen Outlook-Termin (" +
                 (parseGraphLocal(gespeichert.start) ? fmtTerminKurz(parseGraphLocal(gespeichert.start), gespeichert.durMin) : "?") +
-                "). Trotzdem einen weiteren anlegen?\n\nZum Ändern stattdessen „Verschieben“ oder „Absagen“ oben im Fenster nutzen.")) {
+                "). Trotzdem einen weiteren anlegen?\n\nDas Ticket merkt sich nur den neuesten: Der bisherige bleibt im Kalender, lässt sich danach aber nur noch dort ändern oder absagen.\n\nZum Ändern stattdessen „Verschieben“ oder „Absagen“ oben im Fenster nutzen.")) {
                 return;
             }
             runCreate("m365");
@@ -4478,14 +4658,15 @@
                     };
                     const abschluss = (zusatz) => {
                         saveTermin(d.ticketNr, rec);
-                        if (settings.autoStatus !== false) {
-                            setStatusTerminVereinbart(startDt, artText, durMin, res.joinUrl || "", kol ? kol.name : "");
-                        }
+                        const mitEintrag = settings.autoStatus !== false;
+                        const eintrag = mitEintrag
+                            ? setStatusTerminVereinbart(ziel, startDt, artText, durMin, res.joinUrl || "", kol ? kol.name : "")
+                            : Promise.resolve("");
                         bestaetigungNachAnlage(d, startDt, durMin, artText, res.joinUrl || "", (mailZusatz) => {
-                            zeigeFertig("Termin angelegt: " + fmtTerminKurz(startDt, durMin) +
+                            fertigNachEintrag(eintrag, "Termin angelegt: " + fmtTerminKurz(startDt, durMin) +
                                 (owner ? " im Kalender von " + kol.name : "") +
                                 (attendees.length > 0 ? " · Einladung an " + attendees.map((a) => a.name).join(", ") : "") +
-                                (res.joinUrl ? " · Teams-Link im Ticket-Eintrag" : "") + zusatz + mailZusatz, rec.webLink);
+                                (res.joinUrl ? " · Teams-Link " + (mitEintrag ? "für den Ticket-Eintrag" : "im Kalendertermin") : "") + zusatz + mailZusatz, rec.webLink);
                         });
                     };
                     if (anfahrt) {
@@ -4513,6 +4694,22 @@
                 return; // Panel bleibt bis zur Antwort offen
             }
 
+            const statusEintrag = () => (settings.autoStatus !== false
+                ? setStatusTerminVereinbart(ziel, startDt, artText, durMin)
+                : Promise.resolve(""));
+            const eintragMelden = (eintrag) => {
+                eintrag.then((fehlt) => {
+                    if (!fehlt) {
+                        return;
+                    }
+                    if (panel.isConnected) {
+                        showNote(fehlt + ".", "", null);
+                    } else {
+                        alert(fehlt + ".");
+                    }
+                });
+            };
+
             if (mode === "ics") {
                 downloadIcs(subject, body, startDt, endDt, d.ticketNr, ort, vorbehalt);
                 if (anfahrt) {
@@ -4527,32 +4724,59 @@
                 if (anfahrt) {
                     // Popup-Blocker erlauben nur ein Fenster pro Klick - der
                     // Anfahrt-Termin braucht daher einen zweiten Klick
-                    if (settings.autoStatus !== false) {
-                        setStatusTerminVereinbart(startDt, artText, durMin);
-                    }
+                    eintragMelden(statusEintrag());
                     head.textContent = "Anfahrt-Termin öffnen";
                     bar.textContent = "";
                     const anfBtn = document.createElement("button");
                     anfBtn.type = "button";
                     anfBtn.className = "tt-primary";
                     klIconText(anfBtn, "car", "Anfahrt in Outlook Web öffnen");
-                    anfBtn.addEventListener("click", () => {
-                        openOutlookWeb(anfahrt.subject, anfahrt.body, anfahrt.start, anfahrt.end, anfahrt.ort);
-                        closePanel();
-                    });
                     const doneBtn = document.createElement("button");
                     doneBtn.type = "button";
                     doneBtn.className = "tt-secondary";
                     doneBtn.textContent = "Ohne Anfahrt schließen";
                     doneBtn.addEventListener("click", closePanel);
+                    // Die Bestaetigung braucht ebenfalls einen eigenen Klick
+                    let mailOffen = mailCheck.checked && !!d.email;
+                    let anfOffen = true;
+                    const wennAllesErledigt = () => {
+                        if (!mailOffen && !anfOffen) {
+                            closePanel();
+                        } else {
+                            doneBtn.textContent = "Schließen";
+                        }
+                    };
+                    anfBtn.addEventListener("click", () => {
+                        openOutlookWeb(anfahrt.subject, anfahrt.body, anfahrt.start, anfahrt.end, anfahrt.ort);
+                        anfOffen = false;
+                        anfBtn.disabled = true;
+                        wennAllesErledigt();
+                    });
                     bar.appendChild(anfBtn);
+                    if (mailOffen) {
+                        const mailBtn = document.createElement("button");
+                        mailBtn.type = "button";
+                        mailBtn.className = "tt-primary";
+                        mailBtn.textContent = "Bestätigung an den Ansprechpartner";
+                        mailBtn.addEventListener("click", () => {
+                            mailBtn.disabled = true;
+                            bestaetigungNachAnlage(d, startDt, durMin, artText, "", (mailZusatz) => {
+                                if (mailZusatz && /NICHT|Popup/.test(mailZusatz)) {
+                                    mailBtn.disabled = false;
+                                    showNote(mailZusatz.replace(/^ · /, ""), "", null);
+                                    return;
+                                }
+                                mailOffen = false;
+                                wennAllesErledigt();
+                            });
+                        });
+                        bar.appendChild(mailBtn);
+                    }
                     bar.appendChild(doneBtn);
                     return; // Panel bleibt fuer den zweiten Schritt offen
                 }
             }
-            if (settings.autoStatus !== false) {
-                setStatusTerminVereinbart(startDt, artText, durMin);
-            }
+            eintragMelden(statusEintrag());
             // Bestaetigung auch ohne Microsoft 365 (mailto / Outlook Web / direkt)
             bestaetigungNachAnlage(d, startDt, durMin, artText, "", (mailZusatz) => {
                 if (mailZusatz && /NICHT|Popup/.test(mailZusatz)) {

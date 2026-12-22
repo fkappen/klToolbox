@@ -2,6 +2,17 @@
     "hinweis": "Neuerungen fuer Anwender, neueste zuerst. v = Version, ab der der Eintrag gilt; d = Datum; p = Punkte. Nur eintragen, was Anwender merken - nach einem Update zeigt die Erweiterung alle Eintraege, die neuer sind als die zuvor installierte Version.",
     "eintraege": [
         {
+            "v": "3.71.0",
+            "d": "22.12.2026",
+            "p": [
+                "Export: Die Datei enthält keine Microsoft-Anmeldung, Sicherungen, Chats und persönlichen Listen mehr. Ältere Exportdateien bitte nicht weitergeben.",
+                "Termin aus Ticket: Einträge landen nur noch in dem Ticket, aus dem das Fenster geöffnet wurde. Fehlt ein Eintrag, der Status oder der Anfahrt-Termin, steht das jetzt in der Abschlussmeldung.",
+                "In Outlook gelöschte Termine lassen sich im Ticket wieder absagen und freigeben.",
+                "Anrede: Namenszusätze („Frau von Berg“) stimmen, bei Firmenzusätzen erscheint eine Auswahl. Bei mehreren Empfängern setzen Vorlagen und KI-Antwort „zusammen“ ein.",
+                "Bearbeiter-Auswahl: Kurze Abwesenheiten erscheinen mit Uhrzeit statt als ganztägig."
+            ]
+        },
+        {
             "v": "3.70.0",
             "d": "16.12.2026",
             "p": [
